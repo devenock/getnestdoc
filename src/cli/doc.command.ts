@@ -13,7 +13,7 @@ import { clearCache } from "../core/cache/store.ts";
 import { renderSymbol } from "../nest/render-symbol.ts";
 import { renderPackageIndex } from "../nest/render-package-index.ts";
 import { loadGuideCorpus, runUpdate } from "../nest/update.ts";
-import { officialPackageNames, shorthandFor } from "../nest/package-scope.ts";
+import { expandPackageShorthand, officialPackageNames, shorthandFor } from "../nest/package-scope.ts";
 import { splitModuleSpecifier } from "../core/resolve/specifier.ts";
 import { findPnpRoot } from "../core/resolve/find-package.ts";
 import type { GuidesFile } from "../nest/guides/types.ts";
@@ -231,7 +231,11 @@ reference docs, labelled as such. Everything works offline except \`nest-doc upd
           const resolved = await resolvePackageSymbolsOrBundled(split.packageQuery, cwd, dataDir);
 
           // `@nestjs/comon.Injectable`: the package part is a typo of an official package — suggest the corrected lookup.
-          if (resolved.status === "not-installed") {
+          // Not when the whole query is itself a package name (or a typo of one): `@nestjs/platform-socket.io` has a dot
+          // in the name, not a symbol, and falls through to the package lookup below.
+          const whole = expandPackageShorthand(query);
+          const wholeIsPackage = officialPackageNames().includes(whole) || typoOfOfficialPackage(whole).length > 0;
+          if (resolved.status === "not-installed" && !wholeIsPackage) {
             const typoOf = typoOfOfficialPackage(resolved.packageName);
             if (typoOf.length > 0) {
               writeMiss(`"${resolved.packageName}" isn't installed here, and isn't an official NestJS package.`, typoOf.map((name) => `${shorthandFor(name)}.${split.symbolName}`));

@@ -90,6 +90,24 @@ test("an anchor written without the heading's punctuation still finds the sectio
   assert.match(result.stdout, /^Factory providers: useFactory\n/);
 });
 
+// A dot inside a package name is not a package.Symbol split: the typo check once read `@nestjs/platform-socket.io`
+// as `@nestjs/platform-socket` + `.io` and reported a miss (exit 1) for a real official package. Caught by verify:scope.
+test("a package whose name contains a dot is a package lookup, not a typo'd package.Symbol", () => {
+  const whole = run(["@nestjs/platform-socket.io"]);
+  assert.equal(whole.status, 0, whole.stderr);
+  assert.match(whole.stdout, /^@nestjs\/platform-socket\.io@\S+\n/);
+  assert.match(whole.stdout, /IoAdapter/);
+
+  const symbol = run(["@nestjs/platform-socket.io.IoAdapter"]);
+  assert.equal(symbol.status, 0, symbol.stderr);
+  assert.match(symbol.stdout, /class IoAdapter/);
+
+  const typo = run(["@nest/platform-socket.io"]);
+  assert.equal(typo.status, 1);
+  assert.match(typo.stderr + typo.stdout, /nest-doc platform-socket\.io\n/);
+  assert.doesNotMatch(typo.stderr + typo.stdout, /\.io\.io/);
+});
+
 test("an anchor no heading matches prints the whole guide with a note on stderr, never a miss", () => {
   const result = run(["techniques/configuration#service"]);
   assert.equal(result.status, 0);
