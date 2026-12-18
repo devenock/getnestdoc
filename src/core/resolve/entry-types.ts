@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isContained } from "../contain.ts";
+import { hasUnsafeChars } from "../extract/sanitize.ts";
 import type { EntryResolution, FoundPackage } from "./types.ts";
 
 function isFile(path: string): boolean {
@@ -145,11 +146,12 @@ export function resolveSubpathTypes(found: FoundPackage, subpath: string): Entry
 }
 
 // The subpath entry points a package names explicitly in its exports map ("./multipart" -> "multipart"); "*" patterns and ./package.json are open-ended or not code, so they aren't listed.
+// Keys are third-party strings printed as runnable hints, so one carrying control/escape bytes is never listed.
 export function listEntryPoints(manifest: FoundPackage["manifest"]): string[] {
   const exportsField = manifest.exports;
   if (exportsField === null || typeof exportsField !== "object" || Array.isArray(exportsField)) return [];
   return Object.keys(exportsField)
-    .filter((key) => key.startsWith("./") && !key.includes("*") && key !== "./package.json")
+    .filter((key) => key.startsWith("./") && !key.includes("*") && key !== "./package.json" && !hasUnsafeChars(key))
     .map((key) => key.slice(2))
     .sort();
 }

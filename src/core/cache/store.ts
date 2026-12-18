@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { SymbolRecord } from "../extract/types.ts";
-import { sanitizeSymbolRecord } from "../extract/sanitize.ts";
+import { sanitizeSymbolRecord, terminalSafe } from "../extract/sanitize.ts";
 import { getCacheFilePath } from "./paths.ts";
 
 // `version` is the cache format version, separate from packageVersion (already in the filename); bump it whenever extraction output changes for the same package version, or upgrades keep serving stale records.
@@ -22,7 +22,7 @@ let warnedUnsafePath = false;
 function warnUnsafePath(packageName: string): void {
   if (warnedUnsafePath) return;
   warnedUnsafePath = true;
-  process.stderr.write(`getnestdoc: "${packageName}"'s package.json produced an unsafe cache path; skipping the cache for it.\n`);
+  process.stderr.write(terminalSafe(`getnestdoc: "${packageName}"'s package.json produced an unsafe cache path; skipping the cache for it.\n`));
 }
 
 const SYMBOL_KINDS = new Set<string>(["function", "class", "interface", "type", "enum", "const", "variable"]);
@@ -113,7 +113,7 @@ export function writeCache(cacheDir: string, cacheFile: CacheFile): void {
     if (!warnedUnwritable) {
       warnedUnwritable = true;
       const message = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`getnestdoc: could not write cache (${message}); continuing without caching.\n`);
+      process.stderr.write(terminalSafe(`getnestdoc: could not write cache (${message}); continuing without caching.\n`));
     }
   }
 }

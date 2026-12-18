@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { hasUnsafeChars, sanitizeExtractedText } from "../extract/sanitize.ts";
 import type { FoundPackage, PackageManifest } from "./types.ts";
 
 function stringField(raw: Record<string, unknown>, key: string): string | undefined {
@@ -8,11 +9,14 @@ function stringField(raw: Record<string, unknown>, key: string): string | undefi
 }
 
 // package.json is third-party input: keep only correctly-typed fields, so `"types": 5` degrades to an absent field instead of a TypeError.
+// `version` is printed in every header, so its control/escape bytes are stripped; path-like fields carrying them are dropped, since rewriting a path would change what it points at.
 function normaliseManifest(raw: Record<string, unknown>): PackageManifest {
   const manifest: PackageManifest = {};
-  for (const key of ["name", "version", "main", "types", "typings"] as const) {
+  const version = stringField(raw, "version");
+  if (version !== undefined) manifest.version = sanitizeExtractedText(version);
+  for (const key of ["name", "main", "types", "typings"] as const) {
     const value = stringField(raw, key);
-    if (value !== undefined) manifest[key] = value;
+    if (value !== undefined && !hasUnsafeChars(value)) manifest[key] = value;
   }
   if (raw.exports !== undefined && raw.exports !== null) manifest.exports = raw.exports;
   return manifest;

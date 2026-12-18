@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { terminalSafe } from "./extract/sanitize.ts";
 
 export type PagerDecision = { page: true; command: string } | { page: false };
 
@@ -42,7 +43,19 @@ function runPager(command: string, text: string): Promise<void> {
   });
 }
 
-export async function writeOutput(text: string): Promise<void> {
+// Writes one message to stderr, never paged, through the same terminal-safety filter as stdout.
+export function writeError(text: string): void {
+  process.stderr.write(terminalSafe(text.endsWith("\n") ? text : `${text}\n`));
+}
+
+// Writes a short status line to stdout, never paged.
+export function writeLine(text: string): void {
+  process.stdout.write(`${terminalSafe(text)}\n`);
+}
+
+// Every rendered result goes through terminalSafe first: only the tool's own SGR colour codes reach the terminal.
+export async function writeOutput(rawText: string): Promise<void> {
+  const text = terminalSafe(rawText);
   const decision = decidePager(text.split("\n").length, process.stdout.isTTY === true, process.stdout.rows, process.env.PAGER);
   if (!decision.page) {
     process.stdout.write(`${text}\n`);
