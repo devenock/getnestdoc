@@ -2,6 +2,7 @@ import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { toPosixPath } from "../src/core/posix-path.ts";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
 import { transformMarkdown } from "../src/nest/update/guides-transform.ts";
@@ -31,7 +32,7 @@ let guides: Transformed[] = [];
 
 before(() => {
   guides = files.map((filePath) => {
-    const file = relative(FIXTURES_ROOT, filePath);
+    const file = toPosixPath(relative(FIXTURES_ROOT, filePath));
     const raw = readFileSync(filePath, "utf8");
     const { tokens } = transformMarkdown(marked, raw, file);
     return { file, raw, tokens };

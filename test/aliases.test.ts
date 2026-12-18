@@ -2,6 +2,7 @@ import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { toPosixPath } from "../src/core/posix-path.ts";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { marked } from "marked";
@@ -49,7 +50,7 @@ before(() => {
   guideSlugs = new Set();
   guideTokensBySlug = new Map();
   for (const filePath of walkFiles(CONTENT_ROOT, ".md")) {
-    const file = relative(CONTENT_ROOT, filePath);
+    const file = toPosixPath(relative(CONTENT_ROOT, filePath));
     const slug = file.replace(/\.md$/, "");
     const raw = readFileSync(filePath, "utf8");
     const { tokens } = transformMarkdown(marked, raw, file);

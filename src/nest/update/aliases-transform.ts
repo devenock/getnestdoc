@@ -1,6 +1,7 @@
 import type TS from "typescript";
 import { readFileSync } from "node:fs";
-import { dirname, relative, resolve, sep } from "node:path";
+import { dirname, relative, resolve } from "node:path";
+import { toPosixPath } from "../../core/posix-path.ts";
 
 // `ts` is a parameter rather than a static import, since this module ships in the runtime `nest-doc update` bundle.
 
@@ -35,7 +36,7 @@ function findLoadChildrenImportSpec(ts: typeof TS, initializer: TS.Expression): 
 // Derives a component's slug from its own import path via pure path arithmetic, no filesystem access.
 function resolveComponentSlug(fileDir: string, importSpec: string, pagesRoot: string): string {
   const componentDir = dirname(resolve(fileDir, importSpec));
-  return relative(pagesRoot, componentDir).split(sep).join("/");
+  return toPosixPath(relative(pagesRoot, componentDir));
 }
 
 // A redirect is either a string, or a helper call whose first argument is the target path — upstream's

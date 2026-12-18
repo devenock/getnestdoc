@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { toPosixPath } from "../core/posix-path.ts";
 import { getDataHome } from "../core/cache/paths.ts";
 import { UserFacingError } from "../core/errors.ts";
 import { loadTypeScript } from "../core/extract/typescript-loader.ts";
@@ -109,7 +110,7 @@ export async function runUpdate(
     onProgress(`Processing ${files.length} guides...`);
     const guides: Record<string, Guide> = {};
     for (const filePath of files) {
-      const file = relative(contentDir, filePath);
+      const file = toPosixPath(relative(contentDir, filePath));
       const slug = file.replace(/\.md$/, "");
       const raw = readFileSync(filePath, "utf8");
       const { title, headings, tokens } = transformMarkdown(marked, raw, file);
