@@ -357,7 +357,7 @@ Rules that matter:
 
 - **Respect `NO_COLOR`** and disable ANSI when `!process.stdout.isTTY`, so piping to a file or `grep` yields clean text.
 - **Wrap on `process.stdout.columns`**, capped at 100 for readability on wide terminals, floored at 40, 80 when the terminal reports no width.
-- **Page only when it helps** (ADR-0008): on a real TTY, output taller than the screen goes through `$PAGER` (default `less`, `LESS=FR`). Piped or redirected output is never paged and stays plain text, so it still composes like `go doc`.
+- **Page only when it helps** (ADR-0008): on a real TTY, output taller than the screen goes through `$PAGER` (default `less`, `LESS=FR`; on Windows, only a configured `$PAGER`). Piped or redirected output is never paged and stays plain text, so it still composes like `go doc`.
 - **Signatures word-wrap at whitespace**, never mid-token; overloads print one per line with wrapped continuations hanging four. At the 40-column floor only a single identifier or runnable command longer than the terminal may overflow — breaking it would make it uncopyable.
 
 Syntax highlighting is a small regex tokeniser covering keywords, strings, comments, decorators, and types. `cli-highlight` pulls all of highlight.js and is not affordable.
@@ -421,7 +421,10 @@ Headroom on every hot path is ~100 ms. The cold path is over budget by design an
 | Cache corrupt or wrongly shaped | Delete the entry, re-extract, continue silently |
 | Cache directory unwritable | Warn once to stderr, continue without caching |
 | `typescript` import fails, or is 7.x | Guide lookups keep working; symbol lookups exit 4 with a message naming the required 6.0.3 |
-| `nest-doc update` fails (network, unwritable `$XDG_DATA_HOME`) | Exit 4; the installed corpus is never touched — `update` writes only under the user's data directory (ADR-0013) |
+| `nest-doc update` fails (network, unwritable `$XDG_DATA_HOME`) | One actionable line, exit 4 (requests time out after 30 s / 180 s, the tarball is fetched by the exact commit SHA recorded as provenance, symlinks in it are skipped); the installed corpus is never touched — `update` writes only under the user's data directory (ADR-0013) |
+| Updated corpus unreadable or wrongly shaped | Warn once, use the release corpus, exit as normal |
+| Package found only in a global root | Rendered with a note naming the global directory |
+| Yarn Plug'n'Play project (no `node_modules`) | Global installs are ignored; official packages fall back to bundled data, every not-installed result and miss carries a note explaining PnP and `nodeLinker: node-modules` |
 | Terminal width unavailable | Default to 80 |
 
 The tool never fetches at runtime and never fails a guide lookup because of a symbol-side problem. The two paths are independent by design.

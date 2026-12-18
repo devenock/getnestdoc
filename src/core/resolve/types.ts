@@ -8,13 +8,14 @@ export type PackageManifest = {
   exports?: unknown;
 };
 
-// `manifestError` is set when package.json exists but isn't a readable JSON object; `manifest` is then empty.
+// `manifestError` is set when package.json exists but isn't a readable JSON object; `manifest` is then empty. `global` marks a package found only in a global root, not the project's own node_modules.
 export type FoundPackage = {
   name: string;
   packageDir: string;
   nodeModulesDir: string;
   manifest: PackageManifest;
   manifestError?: string;
+  global?: true;
 };
 
 type EntryResolutionCase = 1 | 2 | 3 | 4;

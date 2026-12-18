@@ -1,19 +1,29 @@
 import { spawn } from "node:child_process";
 import { terminalSafe } from "./extract/sanitize.ts";
 
-export type PagerDecision = { page: true; command: string } | { page: false };
+// `shell` is true only for a user's own $PAGER, which may carry flags ("less -S"); the default `less` is spawned directly so a missing binary raises a catchable spawn error instead of a shell-specific exit code.
+export type PagerDecision = { page: true; command: string; shell: boolean } | { page: false };
 
 // Pages only on a real terminal when the content doesn't fit one screen; piped or redirected output is never paged.
-export function decidePager(lineCount: number, isTTY: boolean, rows: number | undefined, pagerEnv: string | undefined): PagerDecision {
+// Windows ships no `less`, so there it pages only when the user has configured $PAGER.
+export function decidePager(lineCount: number, isTTY: boolean, rows: number | undefined, pagerEnv: string | undefined, platform: NodeJS.Platform = process.platform): PagerDecision {
   if (!isTTY || !rows || lineCount <= rows) return { page: false };
-  return { page: true, command: pagerEnv && pagerEnv.length > 0 ? pagerEnv : "less" };
+  if (pagerEnv && pagerEnv.length > 0) return { page: true, command: pagerEnv, shell: true };
+  if (platform === "win32") return { page: false };
+  return { page: true, command: "less", shell: false };
+}
+
+// How a shell reports "command not found": POSIX shells exit 127; cmd.exe exits 9009 (or 1, depending on how it's invoked).
+export function isShellCommandNotFound(code: number | null, platform: NodeJS.Platform = process.platform): boolean {
+  if (code === 127) return true;
+  return platform === "win32" && (code === 9009 || code === 1);
 }
 
 // F quits if content fits one screen; R preserves ANSI colors. Deliberately no X — it breaks less's alternate-screen redraw, duplicating content on scroll.
 export const DEFAULT_LESS_OPTIONS = "FR";
 
-// Spawns the pager with the content piped to its stdin; a missing binary reports via exit code 127, not Node's 'error' event, so both are handled.
-function runPager(command: string, text: string): Promise<void> {
+// Spawns the pager with the content piped to its stdin. A missing binary surfaces as Node's 'error' event when spawned directly, or as the shell's not-found exit code when run through one — either way the text is printed instead of lost.
+function runPager(command: string, shell: boolean, text: string): Promise<void> {
   return new Promise((resolve) => {
     let handled = false;
     const fallBackToPrint = (): void => {
@@ -26,11 +36,11 @@ function runPager(command: string, text: string): Promise<void> {
     const env = { ...process.env };
     if (!env.LESS) env.LESS = DEFAULT_LESS_OPTIONS;
 
-    const child = spawn(command, { shell: true, stdio: ["pipe", "inherit", "inherit"], env });
+    const child = spawn(command, { shell, stdio: ["pipe", "inherit", "inherit"], env });
 
     child.on("error", fallBackToPrint);
     child.on("close", (code) => {
-      if (code === 127) fallBackToPrint();
+      if (shell && isShellCommandNotFound(code)) fallBackToPrint();
       else if (!handled) {
         handled = true;
         resolve();
@@ -61,5 +71,5 @@ export async function writeOutput(rawText: string): Promise<void> {
     process.stdout.write(`${text}\n`);
     return;
   }
-  await runPager(decision.command, text);
+  await runPager(decision.command, decision.shell, text);
 }

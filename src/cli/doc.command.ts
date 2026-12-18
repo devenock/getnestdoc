@@ -4,17 +4,18 @@ import { resolveRenderOptions } from "../core/render/ansi.ts";
 import { renderTokens } from "../core/render/markdown.ts";
 import { suggest } from "../core/fuzzy.ts";
 import { writeError, writeLine, writeOutput } from "../core/pager.ts";
-import { loadAliases } from "../nest/aliases.ts";
-import { findGuideSection, loadGuides } from "../nest/guides/index.ts";
+import { findGuideSection } from "../nest/guides/index.ts";
 import { resolvePackageSymbolsOrBundled } from "../nest/symbols.ts";
 import { loadNameIndex, resolveBareSymbol } from "../nest/names.ts";
+import type { SymbolOrigin } from "../nest/names.ts";
 import { getCacheDir } from "../core/cache/paths.ts";
 import { clearCache } from "../core/cache/store.ts";
 import { renderSymbol } from "../nest/render-symbol.ts";
 import { renderPackageIndex } from "../nest/render-package-index.ts";
-import { activeGuideDataDir, runUpdate } from "../nest/update.ts";
+import { loadGuideCorpus, runUpdate } from "../nest/update.ts";
 import { shorthandFor } from "../nest/package-scope.ts";
 import { splitModuleSpecifier } from "../core/resolve/specifier.ts";
+import { findPnpRoot } from "../core/resolve/find-package.ts";
 import type { GuidesFile } from "../nest/guides/types.ts";
 import type { AliasFile } from "../nest/aliases.ts";
 import type { RenderOptions } from "../core/render/ansi.ts";
@@ -39,21 +40,22 @@ function classifyAtQuery(query: string): AtClassification {
 type IndexResult =
   | { output: string }
   | { error: string; exitCode: number }
-  | { notInstalled: true; packageName: string; installName: string }
+  | { notInstalled: true; packageName: string; installName: string; pnpRoot?: string }
   | { miss: { headline: string; suggestions: string[] } };
 
 async function renderPackageIndexForQuery(packageQuery: string, all: boolean, options: RenderOptions, cwd: string, dataDir: string): Promise<IndexResult> {
   const resolved = await resolvePackageSymbolsOrBundled(packageQuery, cwd, dataDir);
-  if (resolved.status === "not-installed") return { notInstalled: true, packageName: resolved.packageName, installName: resolved.installName };
+  if (resolved.status === "not-installed") {
+    return { notInstalled: true, packageName: resolved.packageName, installName: resolved.installName, ...(resolved.pnpRoot !== undefined ? { pnpRoot: resolved.pnpRoot } : {}) };
+  }
   if (resolved.status === "unusable") return { error: resolved.message, exitCode: 3 };
   if (resolved.status === "no-entry-point") return { miss: noEntryPointMiss(resolved) };
-  const { packageName, packageVersion, symbols, entryPoints, bundled } = resolved.result;
-  const output = renderPackageIndex(packageName, packageVersion, symbols, all, options, entryPoints);
-  return { output: bundled ? `${output}\n\n${bundledNote(packageName, packageVersion)}` : output };
+  const { packageName, packageVersion, symbols, entryPoints } = resolved.result;
+  return { output: withOrigin(renderPackageIndex(packageName, packageVersion, symbols, all, options, entryPoints), packageName, packageVersion, resolved.result) };
 }
 
 async function writeIndexResult(result: IndexResult): Promise<void> {
-  if ("notInstalled" in result) await writeOutput(notInstalledMessage(result.installName));
+  if ("notInstalled" in result) await writeOutput(result.pnpRoot !== undefined ? `${notInstalledMessage(result.installName)}\n${pnpNote(result.pnpRoot)}` : notInstalledMessage(result.installName));
   else if ("miss" in result) writeMiss(result.miss.headline, result.miss.suggestions);
   else if ("error" in result) {
     writeError(`${result.error}\n`);
@@ -75,6 +77,20 @@ function notInstalledMessage(packageName: string): string {
 function bundledNote(packageName: string, packageVersion: string): string {
   const installName = splitModuleSpecifier(packageName).packageName;
   return `(bundled reference docs for ${packageName}@${packageVersion} — not installed in this project; run \`npm i ${installName}\` to match your own version)`;
+}
+
+// Yarn Plug'n'Play keeps packages in zip archives with no node_modules, which this tool reads; said explicitly so a miss there isn't mistaken for "not a dependency".
+function pnpNote(pnpRoot: string): string {
+  return `(${pnpRoot} is a Yarn Plug'n'Play project, which nest-doc can't read installed packages from; set \`nodeLinker: node-modules\` in .yarnrc.yml to look up the versions you have installed)`;
+}
+
+// Appends where the output came from whenever it isn't this project's own node_modules, so it's never mistaken for the installed version.
+function withOrigin(output: string, packageName: string, packageVersion: string, origin: SymbolOrigin): string {
+  const notes: string[] = [];
+  if (origin.bundled) notes.push(bundledNote(packageName, packageVersion));
+  if (origin.globalDir !== undefined) notes.push(`(from the global install in ${origin.globalDir} — not found in this project's node_modules)`);
+  if (origin.pnpRoot !== undefined) notes.push(pnpNote(origin.pnpRoot));
+  return notes.length > 0 ? `${output}\n\n${notes.join("\n")}` : output;
 }
 
 // Writes a miss to stderr, so piped stdout stays empty, and exits 1.
@@ -110,10 +126,11 @@ async function renderBareSymbolQuery(
   }
   if (resolved.status === "ambiguous") return { output: renderAmbiguous(name, resolved.packageNames), exitCode: 1 };
   if (resolved.status === "not-installed") {
-    return { output: `"${resolved.name}" is exported by ${resolved.packageName}, which isn't installed here. Try \`npm i ${resolved.packageName}\`.`, exitCode: 0 };
+    const message = `"${resolved.name}" is exported by ${resolved.packageName}, which isn't installed here. Try \`npm i ${resolved.packageName}\`.`;
+    return { output: resolved.pnpRoot !== undefined ? `${message}\n${pnpNote(resolved.pnpRoot)}` : message, exitCode: 0 };
   }
   const output = renderSymbol(resolved.packageName, resolved.packageVersion, resolved.symbol, guidesFile, aliasFile, options);
-  return { output: resolved.bundled ? `${output}\n\n${bundledNote(resolved.packageName, resolved.packageVersion)}` : output, exitCode: 0 };
+  return { output: withOrigin(output, resolved.packageName, resolved.packageVersion, resolved.origin), exitCode: 0 };
 }
 
 async function writeBareResult(result: { output: string; exitCode: 0 | 1 } | { error: string; exitCode: 1 | 3 }): Promise<void> {
@@ -150,9 +167,8 @@ export function createProgram(dataDir: string): Command {
         return;
       }
 
-      const guideDataDir = activeGuideDataDir(dataDir, pkg.version);
-      const guidesFile = loadGuides(guideDataDir);
-      const aliasFile = loadAliases(guideDataDir);
+      const { guidesFile, aliasFile, warning } = loadGuideCorpus(dataDir, pkg.version);
+      if (warning) writeError(warning);
       const cwd = process.cwd();
       const renderOptions = resolveRenderOptions();
 
@@ -181,11 +197,11 @@ export function createProgram(dataDir: string): Command {
           }
 
           if (resolved.status === "found") {
-            const { packageName, packageVersion, symbols, bundled } = resolved.result;
+            const { packageName, packageVersion, symbols } = resolved.result;
             const symbol = symbols.find((s) => s.name === split.symbolName);
             if (symbol) {
               const symbolOutput = renderSymbol(packageName, packageVersion, symbol, guidesFile, aliasFile, renderOptions);
-              await writeOutput(bundled ? `${symbolOutput}\n\n${bundledNote(packageName, packageVersion)}` : symbolOutput);
+              await writeOutput(withOrigin(symbolOutput, packageName, packageVersion, resolved.result));
               return;
             }
 
@@ -253,15 +269,16 @@ export function createProgram(dataDir: string): Command {
       // Symbol names are only candidates when symbols were in scope for this query.
       const candidates = [...Object.keys(guidesFile.guides), ...Object.keys(aliasFile.urlToSlug)];
       if (!opts.guide) candidates.push(...Object.keys(loadNameIndex(dataDir).names));
-      writeMiss(`No guide or symbol matches "${query}".`, suggest(query, candidates));
+      // Only on a miss: in a Plug'n'Play project the package may well be a dependency, just unreadable to this tool.
+      const pnpRoot = opts.guide ? undefined : findPnpRoot(cwd);
+      writeMiss(`No guide or symbol matches "${query}".${pnpRoot !== undefined ? `\n${pnpNote(pnpRoot)}` : ""}`, suggest(query, candidates));
     });
 
   program
     .command("update")
     .description("refresh the guide corpus from docs.nestjs.com (the only networked command)")
     .action(async () => {
-      writeLine("Fetching latest guides from docs.nestjs.com...");
-      const result = await runUpdate(pkg.version);
+      const result = await runUpdate(pkg.version, writeLine);
       writeLine(`Updated: ${result.guideCount} guides, ${result.aliasCount} aliases (commit ${result.sourceCommit.slice(0, 7)}), stored in ${result.dataDir}.`);
     });
 
