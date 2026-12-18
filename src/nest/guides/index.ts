@@ -15,18 +15,30 @@ const CONCEPT_ALIASES: Record<string, string> = {
   module: "modules",
 };
 
-// Resolves a guide by exact slug, then the alias table, then a case-folded retry as a last resort.
-export function findGuide(query: string, guidesFile: GuidesFile, aliasFile: AliasFile): Guide | undefined {
-  const exact = own(guidesFile.guides, query);
-  if (exact) return exact;
+// Every guide's slug, without its body: enough to decide whether a query names a guide, and to resolve "See also"
+// links, without parsing the whole corpus (ARCHITECTURE.md §9).
+export type GuideSlugs = ReadonlySet<string>;
+
+export function guideSlugsOf(guidesFile: GuidesFile): GuideSlugs {
+  return new Set(Object.keys(guidesFile.guides));
+}
+
+// Resolves a query to a guide slug by exact slug, then the alias table, then a case-folded retry as a last resort.
+export function findGuideSlug(query: string, slugs: GuideSlugs, aliasFile: AliasFile): string | undefined {
+  if (slugs.has(query)) return query;
 
   const aliasedSlug = own(aliasFile.urlToSlug, query) ?? own(CONCEPT_ALIASES, query);
-  if (aliasedSlug) return own(guidesFile.guides, aliasedSlug);
+  if (aliasedSlug) return slugs.has(aliasedSlug) ? aliasedSlug : undefined;
 
   const lower = query.toLowerCase();
-  if (lower !== query) return findGuide(lower, guidesFile, aliasFile);
+  if (lower !== query) return findGuideSlug(lower, slugs, aliasFile);
 
   return undefined;
+}
+
+export function findGuide(query: string, guidesFile: GuidesFile, aliasFile: AliasFile): Guide | undefined {
+  const slug = findGuideSlug(query, guideSlugsOf(guidesFile), aliasFile);
+  return slug === undefined ? undefined : own(guidesFile.guides, slug);
 }
 
 // Compares anchors ignoring punctuation: stored anchors follow the docs site's implicit ids, which keep it ("factory-providers:-usefactory"), while links in the corpus often drop it.
@@ -69,11 +81,11 @@ export function findGuideSection(query: string, guidesFile: GuidesFile, aliasFil
 const DOCS_ORIGIN = "https://docs.nestjs.com/";
 
 // Resolves a SymbolRecord.see[].url into a runnable nest-doc path, for the "See also" block.
-export function resolveSeeUrl(url: string, guidesFile: GuidesFile, aliasFile: AliasFile): string | undefined {
+export function resolveSeeUrl(url: string, slugs: GuideSlugs, aliasFile: AliasFile): string | undefined {
   if (!url.startsWith(DOCS_ORIGIN)) return undefined;
 
   const path = url.slice(DOCS_ORIGIN.length).split("#")[0]!.replace(/\/$/, "");
   if (path.length === 0) return undefined;
 
-  return findGuide(path, guidesFile, aliasFile) ? path : undefined;
+  return findGuideSlug(path, slugs, aliasFile) !== undefined ? path : undefined;
 }

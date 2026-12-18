@@ -9,7 +9,7 @@ import { findPackageDir } from "../src/core/resolve/find-package.ts";
 import { resolveEntryTypes } from "../src/core/resolve/entry-types.ts";
 import { extractPackage } from "../src/core/extract/barrels.ts";
 import { resolveSeeUrl } from "../src/nest/guides/index.ts";
-import { loadGuides } from "../src/nest/guides/index.ts";
+import { guideSlugsOf, loadGuides } from "../src/nest/guides/index.ts";
 import { loadAliases } from "../src/nest/aliases.ts";
 import { isolatedEnv } from "./helpers/env.ts";
 
@@ -150,11 +150,12 @@ test("every resolvable See also entry across @nestjs/common, when run as a comma
 
   const guidesFile = loadGuides(join(REPO_ROOT, "data"));
   const aliasFile = loadAliases(join(REPO_ROOT, "data"));
+  const guideSlugs = guideSlugsOf(guidesFile);
 
   const paths = new Set<string>();
   for (const symbol of symbols) {
     for (const link of symbol.see) {
-      const resolved = resolveSeeUrl(link.url, guidesFile, aliasFile);
+      const resolved = resolveSeeUrl(link.url, guideSlugs, aliasFile);
       if (resolved) paths.add(resolved);
     }
   }

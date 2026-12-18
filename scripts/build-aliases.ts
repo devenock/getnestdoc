@@ -45,6 +45,7 @@ async function main(): Promise<void> {
       generatedAt: new Date().toISOString(),
       sourceCommit,
       urlToSlug: Object.fromEntries(urlToSlug),
+      slugs: [...guideSlugs].sort(),
     };
 
     mkdirSync("data", { recursive: true });

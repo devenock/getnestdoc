@@ -6,7 +6,7 @@ import { resolveEntryTypes } from "../src/core/resolve/entry-types.ts";
 import { extractPackage } from "../src/core/extract/barrels.ts";
 import { renderSymbol } from "../src/nest/render-symbol.ts";
 import { renderPackageIndex } from "../src/nest/render-package-index.ts";
-import { findGuide, loadGuides, resolveSeeUrl } from "../src/nest/guides/index.ts";
+import { findGuide, guideSlugsOf, loadGuides, resolveSeeUrl } from "../src/nest/guides/index.ts";
 import { loadAliases } from "../src/nest/aliases.ts";
 import { visibleLength } from "../src/core/render/ansi.ts";
 import type { SymbolRecord } from "../src/core/extract/types.ts";
@@ -24,6 +24,7 @@ async function extract(name: string): Promise<{ symbols: SymbolRecord[]; version
 
 const guidesFile = loadGuides(REPO_DATA);
 const aliasFile = loadAliases(REPO_DATA);
+const guideSlugs = guideSlugsOf(guidesFile);
 
 // Real bug caught here during Phase 8 (not a hypothetical): SymbolRecord.signature
 // for classes/interfaces with documented members carried the members' own JSDoc
@@ -50,7 +51,7 @@ test("no rendered line (symbol detail or package index) exceeds the configured w
       }
 
       for (const symbol of symbols) {
-        const detail = renderSymbol(packageName, packageVersion, symbol, guidesFile, aliasFile, options);
+        const detail = renderSymbol(packageName, packageVersion, symbol, guideSlugs, aliasFile, options);
         for (const line of detail.split("\n")) {
           assert.ok(visibleLength(line) <= width, `${packageName}.${symbol.name} at width ${width}: line exceeds budget: ${line}`);
         }
@@ -60,10 +61,10 @@ test("no rendered line (symbol detail or package index) exceeds the configured w
 });
 
 test("resolveSeeUrl resolves real docs.nestjs.com URLs through the alias table, ignores external links", () => {
-  assert.equal(resolveSeeUrl("https://docs.nestjs.com/providers", guidesFile, aliasFile), "providers");
-  assert.equal(resolveSeeUrl("https://docs.nestjs.com/controllers#routing", guidesFile, aliasFile), "controllers");
-  assert.equal(resolveSeeUrl("https://docs.nestjs.com/fundamentals/custom-providers", guidesFile, aliasFile), "fundamentals/custom-providers");
-  assert.equal(resolveSeeUrl("https://github.com/typestack/class-validator", guidesFile, aliasFile), undefined);
+  assert.equal(resolveSeeUrl("https://docs.nestjs.com/providers", guideSlugs, aliasFile), "providers");
+  assert.equal(resolveSeeUrl("https://docs.nestjs.com/controllers#routing", guideSlugs, aliasFile), "controllers");
+  assert.equal(resolveSeeUrl("https://docs.nestjs.com/fundamentals/custom-providers", guideSlugs, aliasFile), "fundamentals/custom-providers");
+  assert.equal(resolveSeeUrl("https://github.com/typestack/class-validator", guideSlugs, aliasFile), undefined);
 });
 
 test('findGuide resolves "Module" to the modules guide by default (curated singular alias + case fold)', () => {
@@ -90,14 +91,14 @@ test("an undocumented symbol's detail view shows the fallback line, never a blan
   assert.ok(apiProperty);
   assert.equal(apiProperty.doc, "");
 
-  const output = renderSymbol("@nestjs/swagger", version, apiProperty, guidesFile, aliasFile, { width: 100, color: false });
+  const output = renderSymbol("@nestjs/swagger", version, apiProperty, guideSlugs, aliasFile, { width: 100, color: false });
   assert.match(output, /No documentation available/);
 });
 
 test("an overloaded symbol renders one signature per overload, continuations indented so overloads stay distinct", async () => {
   const { symbols, version } = await extract("@nestjs/common");
   const body = symbols.find((s) => s.name === "Body")!;
-  const output = renderSymbol("@nestjs/common", version, body, guidesFile, aliasFile, { width: 80, color: false });
+  const output = renderSymbol("@nestjs/common", version, body, guideSlugs, aliasFile, { width: 80, color: false });
   const signatureLines = output.split("\n").filter((line) => line.startsWith("function Body("));
   assert.equal(signatureLines.length, 5);
   assert.ok(output.includes("function Body(): ParameterDecorator\n"));
@@ -108,7 +109,7 @@ test("an overloaded symbol renders one signature per overload, continuations ind
 // and a ```typescript fence became "For example: typescript async create(...)" (14 bundled symbols carry one).
 test("a symbol's doc keeps its paragraphs, bullet lists, and code examples (SPEC.md §4.1)", async () => {
   const { symbols, version } = await extract("@nestjs/common");
-  const render = (name: string) => renderSymbol("@nestjs/common", version, symbols.find((s) => s.name === name)!, guidesFile, aliasFile, { width: 100, color: false });
+  const render = (name: string) => renderSymbol("@nestjs/common", version, symbols.find((s) => s.name === name)!, guideSlugs, aliasFile, { width: 100, color: false });
 
   const injectable = render("Injectable");
   assert.match(injectable, /built-in Dependency Injection \(DI\) system\.\n\n {4}When injecting a provider/, "paragraphs stay separate");
@@ -141,7 +142,7 @@ test("at the minimum width of 40, every over-width line is one unbreakable ident
   const offenders: string[] = [];
   for (const [name, entry] of Object.entries(packages)) {
     const outputs = [renderPackageIndex(name, entry.packageVersion, entry.symbols, true, { width, color: false })];
-    for (const symbol of entry.symbols) outputs.push(renderSymbol(name, entry.packageVersion, symbol, guidesFile, aliasFile, { width, color: false }));
+    for (const symbol of entry.symbols) outputs.push(renderSymbol(name, entry.packageVersion, symbol, guideSlugs, aliasFile, { width, color: false }));
     for (const line of outputs.flatMap((o) => o.split("\n"))) {
       if (line.length <= width) continue;
       const token = line.trim();

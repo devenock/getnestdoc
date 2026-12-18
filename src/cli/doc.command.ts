@@ -4,7 +4,7 @@ import { resolveRenderOptions } from "../core/render/ansi.ts";
 import { renderTokens } from "../core/render/markdown.ts";
 import { suggest } from "../core/fuzzy.ts";
 import { writeError, writeLine, writeOutput } from "../core/pager.ts";
-import { findGuideSection } from "../nest/guides/index.ts";
+import { findGuideSection, findGuideSlug, type GuideSlugs } from "../nest/guides/index.ts";
 import { resolvePackageSymbolsOrBundled } from "../nest/symbols.ts";
 import { loadNameIndex, resolveBareSymbol } from "../nest/names.ts";
 import type { SymbolOrigin } from "../nest/names.ts";
@@ -16,7 +16,6 @@ import { loadGuideCorpus, runUpdate } from "../nest/update.ts";
 import { expandPackageShorthand, officialPackageNames, shorthandFor } from "../nest/package-scope.ts";
 import { splitModuleSpecifier } from "../core/resolve/specifier.ts";
 import { findPnpRoot } from "../core/resolve/find-package.ts";
-import type { GuidesFile } from "../nest/guides/types.ts";
 import { loadAliases, type AliasFile } from "../nest/aliases.ts";
 import type { RenderOptions } from "../core/render/ansi.ts";
 
@@ -127,7 +126,7 @@ async function renderBareSymbolQuery(
   name: string,
   dataDir: string,
   cwd: string,
-  guidesFile: GuidesFile,
+  guideSlugs: GuideSlugs,
   aliasFile: AliasFile,
   options: RenderOptions,
   all: boolean,
@@ -143,7 +142,7 @@ async function renderBareSymbolQuery(
     const message = `"${resolved.name}" is exported by ${resolved.packageName}, which isn't installed here. Try \`npm i ${resolved.packageName}\`.`;
     return { output: resolved.pnpRoot !== undefined ? `${message}\n${pnpNote(resolved.pnpRoot)}` : message, exitCode: 0 };
   }
-  const output = renderSymbol(resolved.packageName, resolved.packageVersion, resolved.symbol, guidesFile, aliasFile, options, all);
+  const output = renderSymbol(resolved.packageName, resolved.packageVersion, resolved.symbol, guideSlugs, aliasFile, options, all);
   return { output: withOrigin(output, resolved.packageName, resolved.packageVersion, resolved.origin), exitCode: 0 };
 }
 
@@ -207,13 +206,17 @@ reference docs, labelled as such. Everything works offline except \`nest-doc upd
         return;
       }
 
-      const { guidesFile, aliasFile, warning } = loadGuideCorpus(dataDir, pkg.version);
-      if (warning) writeError(warning);
+      const corpus = loadGuideCorpus(dataDir, pkg.version);
+      const { aliasFile, guideSlugs } = corpus;
+      if (corpus.warning) writeError(corpus.warning);
       const cwd = process.cwd();
       const renderOptions = resolveRenderOptions();
 
-      if (!opts.api) {
-        const lookup = findGuideSection(query, guidesFile, aliasFile);
+      // Whether the query names a guide is decided from the slug index; the full corpus is parsed only to show one.
+      const hashIndex = query.indexOf("#");
+      const namesGuide = findGuideSlug(hashIndex === -1 ? query : query.slice(0, hashIndex), guideSlugs, aliasFile) !== undefined;
+      if (!opts.api && namesGuide) {
+        const lookup = findGuideSection(query, corpus.guides(), aliasFile);
         if (lookup) {
           if (lookup.missingAnchor !== undefined) {
             writeError(`No section "#${lookup.missingAnchor}" in ${lookup.guide.slug}; showing the whole guide.\n`);
@@ -253,7 +256,7 @@ reference docs, labelled as such. Everything works offline except \`nest-doc upd
             const { packageName, packageVersion, symbols } = resolved.result;
             const symbol = symbols.find((s) => s.name === split.symbolName);
             if (symbol) {
-              const symbolOutput = renderSymbol(packageName, packageVersion, symbol, guidesFile, aliasFile, renderOptions, opts.all === true);
+              const symbolOutput = renderSymbol(packageName, packageVersion, symbol, guideSlugs, aliasFile, renderOptions, opts.all === true);
               await writeOutput(withOrigin(symbolOutput, packageName, packageVersion, resolved.result));
               return;
             }
@@ -295,7 +298,7 @@ reference docs, labelled as such. Everything works offline except \`nest-doc upd
             await writeIndexResult(await renderPackageIndexForQuery(query, opts.all === true, renderOptions, cwd, dataDir));
             return;
           } else {
-            const bare = await renderBareSymbolQuery(classified.name, dataDir, cwd, guidesFile, aliasFile, renderOptions, opts.all === true);
+            const bare = await renderBareSymbolQuery(classified.name, dataDir, cwd, guideSlugs, aliasFile, renderOptions, opts.all === true);
             if (bare) {
               await writeBareResult(bare);
               return;
@@ -311,7 +314,7 @@ reference docs, labelled as such. Everything works offline except \`nest-doc upd
             return;
           }
 
-          const bare = await renderBareSymbolQuery(query, dataDir, cwd, guidesFile, aliasFile, renderOptions, opts.all === true);
+          const bare = await renderBareSymbolQuery(query, dataDir, cwd, guideSlugs, aliasFile, renderOptions, opts.all === true);
           if (bare) {
             await writeBareResult(bare);
             return;
@@ -320,7 +323,7 @@ reference docs, labelled as such. Everything works offline except \`nest-doc upd
       }
 
       // Symbol names are only candidates when symbols were in scope for this query.
-      const candidates = [...Object.keys(guidesFile.guides), ...Object.keys(aliasFile.urlToSlug)];
+      const candidates = [...guideSlugs, ...Object.keys(aliasFile.urlToSlug)];
       if (!opts.guide) candidates.push(...Object.keys(loadNameIndex(dataDir).names));
       // Only on a miss: in a Plug'n'Play project the package may well be a dependency, just unreadable to this tool.
       const pnpRoot = opts.guide ? undefined : findPnpRoot(cwd);

@@ -403,13 +403,13 @@ Measured with `scripts/bench.ts` (median of 17 timed runs after 3 warmups; the C
 | `node -e ""` — process start, the floor | ~26 ms | not a bench call; for reference |
 | `nest-doc --version` — plus the bundled CLI | ~26–29 ms | budget 60 ms |
 | `nest-doc interceptors` — guide (includes ~30 ms to parse the 11 MB `guides.json`) | ~63–70 ms | budget 150 ms |
-| `nest-doc common.Injectable` — symbol, cached live install | ~64–71 ms | budget 150 ms |
-| `nest-doc throttler.Throttle` — symbol, bundled fallback | ~66–73 ms | budget 150 ms |
+| `nest-doc common.Injectable` — symbol, cached live install | ~31 ms | budget 150 ms |
+| `nest-doc throttler.Throttle` — symbol, bundled fallback | ~34 ms | budget 150 ms |
 | `nest-doc common.Injectable`, cold cache — loads typescript, extracts, writes cache | ~285 ms | once per package version |
 
-Headroom on every hot path is ~80 ms (ranges are run-to-run variation on one machine, December 2026). The cold path is over budget by design and paid once; the cache exists for it.
+Headroom is ~80 ms on the guide path and ~115 ms on symbol paths (one machine, December 2026; GitHub runners measure roughly twice as slow — the CI bench posts its medians as annotations). The cold path is over budget by design and paid once; the cache exists for it.
 
-**The guide corpus is the largest fixed cost.** Every lookup parses `guides.json` first, symbol lookups included, because a query is tried as a guide before a symbol. The docs-site restructure of late 2026 (ADR-0016) grew the corpus from 4 MB to 11 MB and every hot path by ~18 ms. The next increase should be met by splitting the corpus (a small slug/title/alias index, one file per guide body) rather than by spending more headroom.
+**The guide corpus is the largest fixed cost, paid only to show a guide.** The docs-site restructure of late 2026 (ADR-0016) grew `guides.json` from 4 MB to 11 MB (~30 ms to parse). Whether a query names a guide is decided from `aliases.json` alone (its `slugs` list plus the alias table, 18 KB); `guides.json` is parsed only when one is shown. Symbol lookups never parse it, and a corpus written by `nest-doc update` is still loaded and validated eagerly — it's the user's own file, not one shipped and tested with the release. The guide path's next increase should be met by splitting the bodies into one file per guide; storing each guide pre-serialised in the one file was measured and saves only ~7 ms.
 
 **Lazy-load discipline.** `typescript` loads only on the cold symbol path. `marked` loads only inside `nest-doc update` — guides ship pre-tokenised, so no lookup ever runs a markdown parser. `data/packages.json` and `data/names.json` load only when a lookup reaches the bundled fallback or bare-symbol resolution. A regression here is a bug, not a tradeoff.
 

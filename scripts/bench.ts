@@ -73,10 +73,14 @@ function main(): void {
   console.log(`  p95:    ${p95.toFixed(1)} ms`);
   console.log(`  budget: ${budgetMs} ms`);
 
+  // On GitHub Actions the result also becomes an annotation, so the numbers are visible on the PR without the log.
+  const summary = `nest-doc ${binArgs.join(" ")}: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, budget ${budgetMs} ms`;
   if (median > budgetMs) {
+    if (process.env.GITHUB_ACTIONS) console.log(`::error title=Over the latency budget::${summary}`);
     console.error(`FAIL: median ${median.toFixed(1)} ms exceeds ${budgetMs} ms budget`);
     process.exit(1);
   }
+  if (process.env.GITHUB_ACTIONS) console.log(`::notice title=bench::${summary}`);
 }
 
 main();
