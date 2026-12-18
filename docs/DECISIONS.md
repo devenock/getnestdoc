@@ -543,6 +543,8 @@ A class or interface's `signature` was its whole declaration text, whitespace co
 - The record shape changed, so every new field went through `sanitizeSymbolRecord` and the cache validator (a wrong-shaped `members` deletes the entry), per ADR-0009.
 - `verify:scope` compares top-level exports and docs; member docs have no checker oracle there yet.
 
+**Update (2026-12-18):** `CACHE_FORMAT_VERSION` 6 → 7. On Windows a record's `file` carried `\` separators, from `path.relative`. It's now `/`-separated on every platform, like guide slugs, which had the same bug: it made `nest-doc update` fail on Windows. `data/packages.json` is unaffected, because it's built on POSIX.
+
 ## ADR-0016: Following the docs site's redirects through a restructure
 
 **Status:** Accepted · **Date:** 2026-12-18

@@ -1,5 +1,6 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { toPosixPath } from "../posix-path.ts";
 import { isContained } from "../contain.ts";
 import { resolveEntryTypes } from "../resolve/entry-types.ts";
 import { findPackageDir } from "../resolve/find-package.ts";
@@ -78,7 +79,7 @@ function buildSymbolRecord(
     tags,
     see,
     isPublicApi,
-    file: scope.label ? `${scope.label}/${relative(scope.root, filePath)}` : relative(scope.root, filePath),
+    file: scope.label ? `${scope.label}/${toPosixPath(relative(scope.root, filePath))}` : toPosixPath(relative(scope.root, filePath)),
     line: line + 1, // 1-based
     ...(members ? { members } : {}),
   });

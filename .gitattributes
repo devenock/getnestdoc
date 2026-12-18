@@ -1,0 +1,3 @@
+# Identical bytes on every platform: fixtures, snapshots and multi-line test expectations assume LF, and Windows
+# checkouts would otherwise convert to CRLF.
+* text=auto eol=lf

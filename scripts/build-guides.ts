@@ -3,6 +3,7 @@ import { marked } from "marked";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { toPosixPath } from "../src/core/posix-path.ts";
 import { fetchAndExtractRepo, fetchSourceCommit } from "../src/nest/update/fetch-docs-repo.ts";
 import { transformMarkdown } from "../src/nest/update/guides-transform.ts";
 import type { CodeToken, Guide, GuidesFile } from "./lib/guides-types.ts";
@@ -48,7 +49,7 @@ async function main(): Promise<void> {
 
     const guides: Record<string, Guide> = {};
     for (const filePath of files) {
-      const file = relative(contentDir, filePath);
+      const file = toPosixPath(relative(contentDir, filePath));
       const slug = file.replace(/\.md$/, "");
       const raw = readFileSync(filePath, "utf8");
       const { title, headings, tokens } = transformMarkdown(marked, raw, file);

@@ -14,7 +14,7 @@ export type CacheFile = {
   symbols: SymbolRecord[];
 };
 
-export const CACHE_FORMAT_VERSION = 6;
+export const CACHE_FORMAT_VERSION = 7;
 let warnedUnwritable = false;
 let warnedUnsafePath = false;
 

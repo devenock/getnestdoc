@@ -142,7 +142,7 @@ Path: `${XDG_CACHE_HOME:-~/.cache}/getnestdoc/<name>@<version>.json`, with `/` i
 
 ```ts
 type CacheFile = {
-  version: 6;            // bump invalidates every entry — bumped whenever extraction output changes
+  version: 7;            // bump invalidates every entry — bumped whenever extraction output changes
   package: string;
   packageVersion: string;
   entryFile: string;     // absolute path extraction started from
