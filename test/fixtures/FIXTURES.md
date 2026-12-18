@@ -10,20 +10,17 @@ used by `test/guides.test.ts` (Phase 1) and later `test/aliases.test.ts` (Phase 
 Fetched the same way `scripts/build-guides.ts` does, straight from
 `codeload.github.com/nestjs/docs.nestjs.com/tar.gz/master` — not hand-picked.
 
-- **Source commit:** `e1db7bc14893088915b7855bd24a63d4a2f13400`
-- **Fetched:** 2026-08-30
-- `content/` — all 143 guide markdown files (1.8 MB)
-- `routes/` — all 13 `*.routes.ts` files, under the original `src/` path they were
-  found at (e.g. `routes/app/homepage/pages/...`)
+- **Source commit:** `35fce711143a8d88e596ded3155baf455c9ea6d9`
+- **Fetched:** 2026-12-18 (re-pinned from `e1db7bc`, 2026-08-30, when the alias
+  transform learned to follow redirects; ADR-0016)
+- `content/` — all 193 guide markdown files (4.7 MB)
+- `routes/` — all 21 `*.routes.ts` files, under the original `src/` path they were
+  found at (e.g. `routes/src/app/homepage/pages/...`)
 
-Measured against this snapshot at the time it was pinned: 143 guides, 453
-`@@filename` occurrences (452 well-formed as the first line of a fence, one —
-`content/websockets/gateways.md` — mid-fence with no `@@switch` present, an
-upstream authoring slip), 227 `@@switch` splits, 36 `<app-banner-*>` occurrences,
-35 HTML `<table>` blocks, 45 GFM pipe tables (80 tables total — see
-ARCHITECTURE.md §6.1), 64 `<figure><img>` occurrences (62 render as standalone
-images, 2 are embedded inside a GFM table cell in `content/recipes/terminus.md`
-and render as `[image]` inline instead).
+Measured against this snapshot at the time it was pinned: 193 guides, 1497
+`@@filename` occurrences, 217 `@@switch` splits, 35 `<app-banner-*>` occurrences,
+44 HTML `<table>` blocks, 246 GFM pipe tables (as `marked.lexer()` counts them), 77
+`<figure><img>` occurrences.
 
 If upstream restructures, `scripts/build-guides.ts` fails loudly on the guide
 count rather than silently producing a wrong `data/guides.json` — this snapshot

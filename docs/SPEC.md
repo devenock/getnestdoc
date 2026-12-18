@@ -72,7 +72,7 @@ type InternalLinkToken = {
 - Every `CodeToken.ts` is non-empty.
 - No token contains the literal `@@filename`, `@@switch`, or `<app-banner`.
 - Every `InternalLinkToken.slug` exists as a key in `guides`.
-- `guides` has exactly 143 entries for the current docs revision. If the count changes, the build prints the delta and requires an explicit bump — silence would hide an upstream restructure.
+- `guides` has exactly 193 entries for the current docs revision. If the count changes, the build prints the delta and requires an explicit bump — silence would hide an upstream restructure.
 
 ---
 
@@ -110,11 +110,13 @@ and file since this was written; not a routing-parser bug.
 
 **Invariant:** every value resolves to a key in `guides.json`. Build fails otherwise.
 
+Keys come from three sources, in priority order: real component routes; upstream redirects followed to the guide they land on (string targets, or calls whose first argument is the target, e.g. `movedTo('/http/cookies')`); and the previous table, carried forward for renamed guide files (ADR-0016). A real route is never overridden.
+
 ---
 
 ## 2b. `data/names.json` and `data/packages.json`
 
-Both produced by `scripts/build-packages.ts` (ADR-0007, ADR-0010) in one extraction pass over the full official `@nestjs/*` scope — every name in `package-scope.ts`'s shorthand table except `cli` and `mau`, which ship no extractable types. Each package is installed with its dependencies (so re-exports from them resolve), and each named subpath entry point is bundled as its own entry keyed by full specifier (`@nestjs/common/internal`, ADR-0014). In `names.json` a subpath entry owns a name only when no package root exports it.
+Both produced by `scripts/build-packages.ts` (ADR-0007, ADR-0010) in one extraction pass over the full official `@nestjs/*` scope — every name in `package-scope.ts`'s shorthand table except `cli` and `mau`, which ship no extractable types, and `observe`, which isn't MIT-licensed (ADR-0017). The build refuses any package whose `license` isn't `MIT`. Each package is installed with its dependencies (so re-exports from them resolve), and each named subpath entry point is bundled as its own entry keyed by full specifier (`@nestjs/common/internal`, ADR-0014). In `names.json` a subpath entry owns a name only when no package root exports it.
 
 ```ts
 type NameIndex = {
@@ -320,7 +322,7 @@ A package query may carry a subpath (`@nestjs/common/internal`, shorthand `commo
 | `XDG_DATA_HOME` | where `nest-doc update` stores a refreshed guide corpus (ADR-0013) |
 | `FORCE_COLOR` | `0`/`false` disables ANSI; any other non-empty value forces it on, even when not a TTY. Wins over `NO_COLOR` |
 
-When `!process.stdout.isTTY`, colour is off and width is 80 regardless of `columns`.
+When `!process.stdout.isTTY`, colour is off (unless `FORCE_COLOR` forces it) and width is 80 regardless of `columns`.
 
 ---
 

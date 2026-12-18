@@ -8,7 +8,7 @@ import { transformMarkdown } from "../src/nest/update/guides-transform.ts";
 import type { CodeToken, GuideToken } from "../scripts/lib/guides-types.ts";
 
 const FIXTURES_ROOT = fileURLToPath(new URL("./fixtures/docs-snapshot/content", import.meta.url));
-const EXPECTED_GUIDE_COUNT = 143;
+const EXPECTED_GUIDE_COUNT = 193;
 
 function walkMarkdownFiles(dir: string): string[] {
   const out: string[] = [];
@@ -38,7 +38,7 @@ before(() => {
   });
 });
 
-test("fixture snapshot has exactly 143 guides", () => {
+test("fixture snapshot has exactly 193 guides", () => {
   assert.equal(
     files.length,
     EXPECTED_GUIDE_COUNT,
@@ -112,16 +112,10 @@ test("every `nest-doc slug#anchor` hint printed by the shipped corpus resolves t
     assert.ok(lookup, `nest-doc ${hint} does not resolve to any guide`);
     return lookup!.missingAnchor !== undefined;
   });
-  // Measured against the shipped corpus: 121 hints, 115 resolve to a section (exactly or ignoring punctuation). The
-  // remaining 6 link to headings that don't exist in this docs revision — they print the whole guide with a note.
+  // Measured against the shipped corpus (docs 35fce71): 939 hints, 938 resolve to a section (exactly, with punctuation
+  // as dashes, or with punctuation deleted — both id conventions appear in the corpus). The remaining one links to a
+  // heading that reads differently in this revision — it prints the whole guide with a note.
   // A change here means either upstream fixed/broke links or the anchor rule drifted from the site's.
-  assert.equal(hints.length, 121);
-  assert.deepEqual(missing, [
-    "migration#nodejs-requirements",
-    "recipes/crud-generator#crud-generator",
-    "devtools/overview#investigating-the-cannot-resolve-dependency-error",
-    "techniques/configuration#service",
-    "techniques/caching#different-stores",
-    "techniques/caching#customize-caching",
-  ]);
+  assert.equal(hints.length, 939);
+  assert.deepEqual([...new Set(missing)], ["recipes/crud-generator#crud-generator"]);
 });

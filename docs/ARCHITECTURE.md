@@ -14,11 +14,11 @@ A single global npm package. One binary. Data that ships inside the package, plu
 ┌──────────────────────────────────────────────────────────────────┐
 │  npm i -g getnestdoc                                             │
 │                                                                  │
-│  dist/nest-doc.mjs     198 KB   bundled CLI                      │
-│  data/guides.json      4.0 MB   pre-tokenised guide corpus       │
-│  data/aliases.json       7 KB   URL → guide slug table           │
+│  dist/nest-doc.mjs     216 KB   bundled CLI                      │
+│  data/guides.json       11 MB   pre-tokenised guide corpus       │
+│  data/aliases.json      12 KB   URL → guide slug table           │
 │  data/names.json        60 KB   bare symbol name → package(s)    │
-│  data/packages.json   1.4 MB   bundled @nestjs/* symbols        │
+│  data/packages.json   1.5 MB   bundled @nestjs/* symbols        │
 └──────────────────────────────────────────────────────────────────┘
                               │
                     reads at runtime
@@ -271,13 +271,13 @@ Run by hand before a release — `npm run build:guides`, then `npm run build:ali
 ```
 codeload.github.com/nestjs/docs.nestjs.com/tar.gz/master
         │
-        ├── content/**/*.md      143 files, 1.9 MB
+        ├── content/**/*.md      193 files, 4.7 MB   (counts: docs 35fce71)
         │       │
-        │       ├── strip <app-banner-*>          36 occurrences
-        │       ├── split @@switch fences          227
-        │       ├── extract @@filename headers     453
-        │       ├── parse HTML tables               35
-        │       ├── parse GFM pipe tables            45   (not HTML — marked's own
+        │       ├── strip <app-banner-*>          35 occurrences
+        │       ├── split @@switch fences          217
+        │       ├── extract @@filename headers    1497
+        │       ├── parse HTML tables               44
+        │       ├── parse GFM pipe tables          246   (not HTML — marked's own
         │       │                                          Tokens.Table; TableToken
         │       │                                          isn't scoped to <table>
         │       │                                          source, found by running
@@ -289,8 +289,11 @@ codeload.github.com/nestjs/docs.nestjs.com/tar.gz/master
         │
         └── src/**/*.routes.ts
                 │
-                └── { path, component } pairs
-                        │  ProviderScopesComponent → provider-scopes.md
+                ├── { path, component } pairs
+                │       ProviderScopesComponent → provider-scopes.md
+                ├── { path, redirectTo } pairs, followed to the guide they land on
+                │       techniques/validation → movedTo('/application/validation')
+                └── previous aliases.json, carried forward for renamed files
                         ▼
                     aliases.json
 ```
@@ -319,6 +322,8 @@ Resolve the import specifier to a file path, drop the filename, and take the dir
 Generate it; do not hand-maintain it. It then stays correct as the docs evolve, and it serves both `@see` resolution and internal `](/slug)` link rewriting.
 
 If a route path fails to resolve to a file, the build fails loudly rather than shipping a broken link table.
+
+**Redirects and restructures.** Upstream moves pages and keeps the old URLs alive with Angular redirects — a plain string, or a helper call (`movedTo('/http/cookies')`, `splitInto('/data/overview', sections)`) whose first argument is the target. Those are followed to the guide they land on, so `techniques/validation` still opens the guide now at `application/validation`. A real route always wins over a redirect; a target that lands on no guide, or a redirect that isn't a string or a string-first call, is skipped rather than guessed. Our own file slugs aren't URLs, so they get no redirect from upstream: the previous `aliases.json` is carried forward (`carryForwardAliases`), which maps a renamed file slug (`techniques/mongo`) to the guide its old URL now redirects to (`data/mongo`). A page removed upstream without a redirect stays a miss, as on the site. ADR-0016.
 
 ### 6.3 Custom syntax
 
@@ -396,13 +401,15 @@ Measured with `scripts/bench.ts` (median of 17 timed runs after 3 warmups; the C
 | Lookup | Median | |
 |---|---|---|
 | `node -e ""` — process start, the floor | ~26 ms | not a bench call; for reference |
-| `nest-doc --version` — plus the bundled CLI | ~29 ms | budget 60 ms |
-| `nest-doc interceptors` — guide (includes ~15 ms to parse the 4 MB `guides.json`) | ~50 ms | budget 150 ms |
-| `nest-doc common.Injectable` — symbol, cached live install | ~47 ms | budget 150 ms |
-| `nest-doc throttler.Throttle` — symbol, bundled fallback | ~48 ms | budget 150 ms |
+| `nest-doc --version` — plus the bundled CLI | ~26 ms | budget 60 ms |
+| `nest-doc interceptors` — guide (includes ~30 ms to parse the 11 MB `guides.json`) | ~63 ms | budget 150 ms |
+| `nest-doc common.Injectable` — symbol, cached live install | ~64 ms | budget 150 ms |
+| `nest-doc throttler.Throttle` — symbol, bundled fallback | ~66 ms | budget 150 ms |
 | `nest-doc common.Injectable`, cold cache — loads typescript, extracts, writes cache | ~285 ms | once per package version |
 
-Headroom on every hot path is ~100 ms. The cold path is over budget by design and paid once; the cache exists for it.
+Headroom on every hot path is ~85 ms. The cold path is over budget by design and paid once; the cache exists for it.
+
+**The guide corpus is the largest fixed cost.** Every lookup parses `guides.json` first, symbol lookups included, because a query is tried as a guide before a symbol. The docs-site restructure of late 2026 (ADR-0016) grew the corpus from 4 MB to 11 MB and every hot path by ~18 ms. The next increase should be met by splitting the corpus (a small slug/title/alias index, one file per guide body) rather than by spending more headroom.
 
 **Lazy-load discipline.** `typescript` loads only on the cold symbol path. `marked` loads only inside `nest-doc update` — guides ship pre-tokenised, so no lookup ever runs a markdown parser. `data/packages.json` and `data/names.json` load only when a lookup reaches the bundled fallback or bare-symbol resolution. A regression here is a bug, not a tradeoff.
 

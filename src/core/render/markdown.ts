@@ -1,5 +1,5 @@
 import type { Tokens } from "marked";
-import { bold, dim, cyan, headingColor, italic, strikethrough, underline, visibleLength, wrapText, type RenderOptions } from "./ansi.ts";
+import { bold, dim, cyan, hardWrapVisible, headingColor, italic, strikethrough, underline, visibleLength, wrapText, type RenderOptions } from "./ansi.ts";
 import { renderCodeLines } from "./code.ts";
 import { renderTable } from "./table.ts";
 import type { CodeToken, GuideToken, ImageToken, InternalLinkToken, TableToken } from "./types.ts";
@@ -94,7 +94,8 @@ function renderCodeBlock(token: CodeToken, options: MarkdownRenderOptions): stri
   const lines = renderCodeLines(content, { ...options, width: codeWidth });
 
   const out: string[] = [];
-  if (token.filename) out.push(indent + dim(token.filename, options));
+  // A long path (`mail/templates/order-confirmation.html`) wraps like the code under it rather than overflow a narrow terminal.
+  if (token.filename) for (const part of hardWrapVisible(token.filename, codeWidth)) out.push(indent + dim(part, options));
   for (const line of lines) out.push(indent + line);
   return out.join("\n");
 }

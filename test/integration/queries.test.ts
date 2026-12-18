@@ -90,6 +90,15 @@ test("an anchor written without the heading's punctuation still finds the sectio
   assert.match(result.stdout, /^Factory providers: useFactory\n/);
 });
 
+test("an anchor no heading matches prints the whole guide with a note on stderr, never a miss", () => {
+  const result = run(["application/configuration#no-such-section"]);
+  assert.equal(result.status, 0);
+  assert.match(result.stderr, /No section "#no-such-section" in application\/configuration; showing the whole guide\./);
+  assert.match(result.stdout, /^Configuration\n/);
+});
+
+// Upstream split Techniques into Application, Data and HTTP (docs 35fce71). Old URLs follow the site's own
+// redirects; old file slugs carry forward from the previous alias table; both land on the moved guide.
 // A dot inside a package name is not a package.Symbol split: the typo check once read `@nestjs/platform-socket.io`
 // as `@nestjs/platform-socket` + `.io` and reported a miss (exit 1) for a real official package. Caught by verify:scope.
 test("a package whose name contains a dot is a package lookup, not a typo'd package.Symbol", () => {
@@ -108,11 +117,31 @@ test("a package whose name contains a dot is a package lookup, not a typo'd pack
   assert.doesNotMatch(typo.stderr + typo.stdout, /\.io\.io/);
 });
 
-test("an anchor no heading matches prints the whole guide with a note on stderr, never a miss", () => {
-  const result = run(["techniques/configuration#service"]);
+test("slugs from before the docs restructure still resolve to the moved guide", () => {
+  for (const [query, title] of [
+    ["techniques/validation", /^Validation\n/],
+    ["techniques/database", /^Overview\n/],
+    ["techniques/sql", /^Overview\n/],
+    ["techniques/mongo", /^Mongo\n/],
+    ["techniques/sessions", /^Session\n/],
+    ["recipes/terminus", /^Health checks\n/],
+  ] as const) {
+    const result = run([query]);
+    assert.equal(result.status, 0, `${query}: ${result.stderr}`);
+    assert.match(result.stdout, title, query);
+  }
+  // A section link into a moved guide keeps working too.
+  const section = run(["techniques/configuration#custom-env-file-path"]);
+  assert.equal(section.status, 0, section.stderr);
+  assert.equal(section.stderr, "");
+  assert.match(section.stdout, /^Custom env file path\n/);
+});
+
+test("an anchor written GitHub-style (punctuation deleted) finds its heading", () => {
+  const result = run(["migration#nodejs-requirements"]);
   assert.equal(result.status, 0);
-  assert.match(result.stderr, /No section "#service" in techniques\/configuration; showing the whole guide\./);
-  assert.match(result.stdout, /^Configuration\n/);
+  assert.equal(result.stderr, "");
+  assert.match(result.stdout, /^Node\.js requirements\n/);
 });
 
 // Together they skipped every resolution step, so any query — even an exact guide slug — was reported as a miss

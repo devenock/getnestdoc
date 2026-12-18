@@ -49,3 +49,12 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
 CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+
+`data/packages.json` and `data/names.json` are generated at build time from the
+type declarations and JSDoc comments of the official @nestjs/* packages listed
+in them (https://github.com/nestjs), each MIT licensed. The build refuses to
+bundle any package that isn't (ADR-0017). Those packages are copyright (c)
+2017-present Kamil Myśliwiec <https://kamilmysliwiec.com> and their
+contributors, used under the MIT License reproduced above.

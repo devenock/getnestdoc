@@ -10,7 +10,7 @@ import { loadAliases } from "./aliases.ts";
 import { loadGuides } from "./guides/index.ts";
 import { fetchAndExtractRepo, fetchSourceCommit } from "./update/fetch-docs-repo.ts";
 import { transformMarkdown } from "./update/guides-transform.ts";
-import { buildUrlToSlug } from "./update/aliases-transform.ts";
+import { buildUrlToSlug, carryForwardAliases } from "./update/aliases-transform.ts";
 import { rewriteInternalLinks } from "./update/rewrite-links.ts";
 import { loadMarked } from "./update/marked-loader.ts";
 
@@ -84,7 +84,12 @@ function writeAtomic(path: string, contents: string): void {
 }
 
 // `nest-doc update` is the only networked command, reusing the same fetch/transform pipeline the build scripts run at release time; `ts`/`marked` load through their lazy loaders so other commands never pay to load them. Writes into userGuideDataDir(toolVersion), then removes corpora left by other tool versions.
-export async function runUpdate(toolVersion: string, onProgress: (message: string) => void = () => {}): Promise<UpdateResult> {
+// `previousAliases` is the packaged table, so queries that worked before an upstream restructure keep working after it.
+export async function runUpdate(
+  toolVersion: string,
+  onProgress: (message: string) => void = () => {},
+  previousAliases: Record<string, string> = {},
+): Promise<UpdateResult> {
   const dataDir = userGuideDataDir(toolVersion);
   const [ts, marked] = await Promise.all([loadTypeScript(), loadMarked()]);
   const tmpDir = mkdtempSync(join(tmpdir(), "getnestdoc-update-"));
@@ -114,7 +119,9 @@ export async function runUpdate(toolVersion: string, onProgress: (message: strin
     const guideSlugs = new Set(Object.keys(guides));
     const appRoutesPath = join(repoRoot, "src", "app", "app.routes.ts");
     const pagesRoot = join(repoRoot, "src", "app", "homepage", "pages");
-    const urlToSlug = Object.fromEntries(buildUrlToSlug(ts, appRoutesPath, pagesRoot, guideSlugs));
+    const table = buildUrlToSlug(ts, appRoutesPath, pagesRoot, guideSlugs);
+    carryForwardAliases(table, previousAliases, guideSlugs);
+    const urlToSlug = Object.fromEntries(table);
 
     for (const guide of Object.values(guides)) {
       guide.tokens = rewriteInternalLinks(guide.tokens, urlToSlug, guideSlugs) as typeof guide.tokens;
