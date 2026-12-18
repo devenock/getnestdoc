@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import pkg from "../../package.json" with { type: "json" };
 import { isolatedEnv } from "../helpers/env.ts";
 
@@ -46,7 +46,8 @@ test("nest-doc update with no network prints one actionable line, no stack trace
   scratch((root) => {
     const preload = join(root, "offline.mjs");
     writeFileSync(preload, `globalThis.fetch = async () => { throw new TypeError("fetch failed", { cause: new Error("getaddrinfo ENOTFOUND api.github.com") }); };\n`);
-    const result = spawnSync(process.execPath, ["--import", preload, BIN, "update"], { encoding: "utf8", env: { ...isolatedEnv(), XDG_DATA_HOME: join(root, "data") } });
+    // --import takes a URL: a bare "D:\\..." path is rejected on Windows before the CLI even runs.
+    const result = spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, BIN, "update"], { encoding: "utf8", env: { ...isolatedEnv(), XDG_DATA_HOME: join(root, "data") } });
     assert.equal(result.status, 4);
     assert.match(result.stderr, /^nest-doc: could not reach GitHub to look up the latest docs commit: failed \(getaddrinfo ENOTFOUND api\.github\.com\)\. Check your network connection/);
     assert.match(result.stderr, /existing guides are unchanged/);

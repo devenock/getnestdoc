@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findPackageDir } from "../src/core/resolve/find-package.ts";
+import { toPosixPath } from "../src/core/posix-path.ts";
 import { describeUnusablePackage, resolveEntryTypes } from "../src/core/resolve/entry-types.ts";
 
 const FIXTURES_ROOT = fileURLToPath(new URL("./fixtures", import.meta.url));
@@ -299,7 +300,7 @@ test("subpath entry points resolve through the exports map: exact key, then the 
     const found = findPackageDir("shape", tmp)!;
     const entry = (sub: string) => {
       const r = resolveSubpathTypes(found, sub);
-      return r.found ? r.entryFile.slice(pkgDir.length + 1) : undefined;
+      return r.found ? toPosixPath(r.entryFile.slice(pkgDir.length + 1)) : undefined; // entryFile is a real OS path
     };
     assert.equal(entry("multipart"), "multipart/index.d.ts");
     assert.equal(entry("internal"), "internal/index.d.ts");
