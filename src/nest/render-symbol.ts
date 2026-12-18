@@ -2,8 +2,7 @@ import { bold, wrapText } from "../core/render/ansi.ts";
 import type { RenderOptions } from "../core/render/ansi.ts";
 import type { MemberRecord, SymbolRecord } from "../core/extract/types.ts";
 import type { AliasFile } from "./aliases.ts";
-import { resolveSeeUrl } from "./guides/index.ts";
-import type { GuidesFile } from "./guides/types.ts";
+import { resolveSeeUrl, type GuideSlugs } from "./guides/index.ts";
 import { docBlocks, plainText } from "./doc-text.ts";
 import { renderCodeLines } from "../core/render/code.ts";
 
@@ -35,8 +34,8 @@ function renderParameters(tags: { name: string; text: string }[], width: number)
 }
 
 // Only entries that resolve to a local guide are shown — an external link has no `nest-doc` equivalent and is silently dropped.
-function renderSeeAlso(see: { url: string }[], guidesFile: GuidesFile, aliasFile: AliasFile): string[] {
-  const paths = see.map((link) => resolveSeeUrl(link.url, guidesFile, aliasFile)).filter((p): p is string => p !== undefined);
+function renderSeeAlso(see: { url: string }[], guideSlugs: GuideSlugs, aliasFile: AliasFile): string[] {
+  const paths = see.map((link) => resolveSeeUrl(link.url, guideSlugs, aliasFile)).filter((p): p is string => p !== undefined);
   if (paths.length === 0) return [];
 
   const lines = ["  See also"];
@@ -107,7 +106,7 @@ export function renderSymbol(
   packageName: string,
   packageVersion: string,
   symbol: SymbolRecord,
-  guidesFile: GuidesFile,
+  guideSlugs: GuideSlugs,
   aliasFile: AliasFile,
   options: RenderOptions,
   all = false,
@@ -135,7 +134,7 @@ export function renderSymbol(
 
   if (memberLines.length > 0) lines.push(...memberLines, "");
 
-  const seeAlsoLines = renderSeeAlso(symbol.see, guidesFile, aliasFile);
+  const seeAlsoLines = renderSeeAlso(symbol.see, guideSlugs, aliasFile);
   if (seeAlsoLines.length > 0) lines.push(...seeAlsoLines, "");
 
   return lines.join("\n").replace(/\n+$/, "");

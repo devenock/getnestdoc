@@ -7,6 +7,9 @@ export type AliasFile = {
   generatedAt: string;
   sourceCommit: string;
   urlToSlug: Record<string, string>;
+  // Every guide slug, so a lookup can tell whether a query names a guide without parsing guides.json (ARCHITECTURE.md §9).
+  // Absent from files written before it existed; readers then fall back to the guides themselves.
+  slugs?: string[];
 };
 
 export function loadAliases(dataDir: string): AliasFile {

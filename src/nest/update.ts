@@ -8,7 +8,7 @@ import { loadTypeScript } from "../core/extract/typescript-loader.ts";
 import type { Guide, GuidesFile } from "./guides/types.ts";
 import type { AliasFile } from "./aliases.ts";
 import { loadAliases } from "./aliases.ts";
-import { loadGuides } from "./guides/index.ts";
+import { guideSlugsOf, loadGuides, type GuideSlugs } from "./guides/index.ts";
 import { fetchAndExtractRepo, fetchSourceCommit } from "./update/fetch-docs-repo.ts";
 import { transformMarkdown } from "./update/guides-transform.ts";
 import { buildUrlToSlug, carryForwardAliases } from "./update/aliases-transform.ts";
@@ -33,7 +33,27 @@ export function activeGuideDataDir(packagedDataDir: string, toolVersion: string)
   return existsSync(join(userDir, "guides.json")) && existsSync(join(userDir, "aliases.json")) ? userDir : packagedDataDir;
 }
 
-export type GuideCorpus = { guidesFile: GuidesFile; aliasFile: AliasFile; warning?: string };
+// `guides()` parses guides.json on first call: the packaged corpus is 11 MB, and a symbol lookup never needs it — whether
+// a query names a guide is decided from `guideSlugs` and the alias table alone.
+export type GuideCorpus = { aliasFile: AliasFile; guideSlugs: GuideSlugs; guides: () => GuidesFile; warning?: string };
+
+function eagerCorpus(guidesFile: GuidesFile, aliasFile: AliasFile, warning?: string): GuideCorpus {
+  return { aliasFile, guideSlugs: guideSlugsOf(guidesFile), guides: () => guidesFile, ...(warning !== undefined ? { warning } : {}) };
+}
+
+// The release's own corpus is built and tested with the package, so its slug list is trusted and guides.json can wait.
+function packagedCorpus(packagedDataDir: string, warning?: string): GuideCorpus {
+  const aliasFile = loadAliases(packagedDataDir);
+  const slugs = aliasFile.slugs;
+  if (!Array.isArray(slugs) || !slugs.every((s) => typeof s === "string")) return eagerCorpus(loadGuides(packagedDataDir), aliasFile, warning);
+  let guidesFile: GuidesFile | undefined;
+  return {
+    aliasFile,
+    guideSlugs: new Set(slugs),
+    guides: () => (guidesFile ??= loadGuides(packagedDataDir)),
+    ...(warning !== undefined ? { warning } : {}),
+  };
+}
 
 // A parseable file can still be the wrong shape — checks every field a lookup reads before trusting a corpus.
 function isUsableCorpus(guidesFile: unknown, aliasFile: unknown): boolean {
@@ -51,17 +71,17 @@ export function loadGuideCorpus(packagedDataDir: string, toolVersion: string): G
     try {
       const guidesFile = loadGuides(dir);
       const aliasFile = loadAliases(dir);
-      if (isUsableCorpus(guidesFile, aliasFile)) return { guidesFile, aliasFile };
+      // An updated corpus is the user's own file: loaded and validated in full, as before.
+      if (isUsableCorpus(guidesFile, aliasFile)) return eagerCorpus(guidesFile, aliasFile);
     } catch {
       // fall through to the release corpus
     }
-    return {
-      guidesFile: loadGuides(packagedDataDir),
-      aliasFile: loadAliases(packagedDataDir),
-      warning: `getnestdoc: the updated guide corpus in ${dir} is unreadable; using the bundled guides. Run \`nest-doc update\` to refresh it.`,
-    };
+    return packagedCorpus(
+      packagedDataDir,
+      `getnestdoc: the updated guide corpus in ${dir} is unreadable; using the bundled guides. Run \`nest-doc update\` to refresh it.`,
+    );
   }
-  return { guidesFile: loadGuides(packagedDataDir), aliasFile: loadAliases(packagedDataDir) };
+  return packagedCorpus(packagedDataDir);
 }
 
 // Symlinks in the downloaded archive are skipped, never followed: one could point at a file outside the extraction directory, or at a parent directory and recurse forever.
@@ -130,7 +150,7 @@ export async function runUpdate(
 
     const generatedAt = new Date().toISOString();
     const guidesFile: GuidesFile = { version: 1, generatedAt, sourceCommit, guides };
-    const aliasFile: AliasFile = { version: 1, generatedAt, sourceCommit, urlToSlug };
+    const aliasFile: AliasFile = { version: 1, generatedAt, sourceCommit, urlToSlug, slugs: Object.keys(guides).sort() };
 
     try {
       mkdirSync(dataDir, { recursive: true });

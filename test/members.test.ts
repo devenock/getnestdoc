@@ -8,13 +8,14 @@ import { extractPackage } from "../src/core/extract/barrels.ts";
 import type { SymbolRecord } from "../src/core/extract/types.ts";
 import { docBlocks } from "../src/nest/doc-text.ts";
 import { loadAliases } from "../src/nest/aliases.ts";
-import { loadGuides } from "../src/nest/guides/index.ts";
+import { guideSlugsOf, loadGuides } from "../src/nest/guides/index.ts";
 import { renderSymbol } from "../src/nest/render-symbol.ts";
 
 const REPO_DATA = fileURLToPath(new URL("../data", import.meta.url));
 const FIXTURES = fileURLToPath(new URL("./fixtures/node_modules/@nestjs", import.meta.url));
 const guidesFile = loadGuides(REPO_DATA);
 const aliasFile = loadAliases(REPO_DATA);
+const guideSlugs = guideSlugsOf(guidesFile);
 const plain = { width: 80, color: false };
 
 async function extract(source: string): Promise<SymbolRecord[]> {
@@ -98,16 +99,16 @@ test("an empty class keeps its full text and carries no members", async () => {
 
 test("members render one per line with docs, remarks, and default; protected members appear only with --all", async () => {
   const records = await extract(OPTIONS_SOURCE);
-  const options = renderSymbol("pkg", "1.0.0", records.find((r) => r.name === "ThingOptions")!, guidesFile, aliasFile, plain);
+  const options = renderSymbol("pkg", "1.0.0", records.find((r) => r.name === "ThingOptions")!, guideSlugs, aliasFile, plain);
   assert.match(options, /^interface ThingOptions extends BaseOptions$/m);
   assert.match(options, /^ {2}Members\n {4}plain\?: boolean\n\n {4}timeout\?: number\n {8}How long to wait\.\n\n {8}Measured in milliseconds\.\n {8}Default: 1_000\n\n {4}wait\?: number\n {8}Deprecated: use timeout$/m);
 
   const thing = records.find((r) => r.name === "Thing")!;
-  const publicOnly = renderSymbol("pkg", "1.0.0", thing, guidesFile, aliasFile, plain);
+  const publicOnly = renderSymbol("pkg", "1.0.0", thing, guideSlugs, aliasFile, plain);
   assert.doesNotMatch(publicOnly, /guard|internal|secret|#hidden/);
   assert.match(publicOnly, /\(2 protected members not shown; --all lists them\)/);
   assert.match(publicOnly, /^ {4}static create\(\): Thing$/m);
-  const all = renderSymbol("pkg", "1.0.0", thing, guidesFile, aliasFile, plain, true);
+  const all = renderSymbol("pkg", "1.0.0", thing, guideSlugs, aliasFile, plain, true);
   assert.match(all, /^ {4}protected guard: boolean$/m);
   assert.match(all, /^ {4}protected internal\(\): void$/m);
   assert.doesNotMatch(all, /not shown/);
@@ -115,8 +116,8 @@ test("members render one per line with docs, remarks, and default; protected mem
 
 test("a symbol whose only docs are on its members doesn't claim to have no documentation", async () => {
   const records = await extract(`export interface Opts {\n    /** Documented. */\n    a?: string;\n}\nexport interface Bare {\n    a?: string;\n}\n`);
-  assert.doesNotMatch(renderSymbol("pkg", "1.0.0", records.find((r) => r.name === "Opts")!, guidesFile, aliasFile, plain), /No documentation available/);
-  assert.match(renderSymbol("pkg", "1.0.0", records.find((r) => r.name === "Bare")!, guidesFile, aliasFile, plain), /No documentation available/);
+  assert.doesNotMatch(renderSymbol("pkg", "1.0.0", records.find((r) => r.name === "Opts")!, guideSlugs, aliasFile, plain), /No documentation available/);
+  assert.match(renderSymbol("pkg", "1.0.0", records.find((r) => r.name === "Bare")!, guideSlugs, aliasFile, plain), /No documentation available/);
 });
 
 // Regression: a class "signature" was the whole body flattened into one wrapped paragraph — about 30 lines for ValidationPipe, private members included.
@@ -125,7 +126,7 @@ test("@nestjs/common@12.0.1: ValidationPipe renders its head and public members,
   assert.equal(records.length, 206, "member extraction never changes the export count");
   const pipe = records.find((r) => r.name === "ValidationPipe")!;
   assert.equal(pipe.signature, "export declare class ValidationPipe implements PipeTransform");
-  const out = renderSymbol("@nestjs/common", "12.0.1", pipe, guidesFile, aliasFile, plain);
+  const out = renderSymbol("@nestjs/common", "12.0.1", pipe, guideSlugs, aliasFile, plain);
   assert.match(out, /^ {4}transform\(value: unknown, metadata: ArgumentMetadata\): Promise<any>$/m);
   assert.doesNotMatch(out, /^ {4}protected /m, "no protected member signature");
   assert.match(out, /protected members not shown; --all lists them/);

@@ -86,6 +86,7 @@ type AliasFile = {
   generatedAt: string;
   sourceCommit: string;
   urlToSlug: Record<string, string>;
+  slugs: string[];       // every key of guides.json, sorted: lets a lookup rule out a guide without parsing guides.json (ARCHITECTURE §9)
 };
 ```
 
