@@ -391,3 +391,37 @@ test("a capitalised symbol name never matches a differently-cased package direct
     },
   );
 });
+
+// Regression: with both platforms installed on Nest 10/11, FileInterceptor was "ambiguous" even though the installed
+// platform-fastify (pre-12.3) doesn't export it — the index lists owners from the latest releases, not the installed ones.
+test("with several owners installed, only those whose installed version exports the name count", () => {
+  withScratchProject(
+    {
+      "node_modules/@nestjs/platform-express/package.json": JSON.stringify({ name: "@nestjs/platform-express", version: "11.2.0", types: "index.d.ts" }),
+      "node_modules/@nestjs/platform-express/index.d.ts": "/** The express flavour. @publicApi */\nexport declare function FileInterceptor(field: string): unknown;\n",
+      "node_modules/@nestjs/platform-fastify/package.json": JSON.stringify({ name: "@nestjs/platform-fastify", version: "11.2.0", types: "index.d.ts" }),
+      "node_modules/@nestjs/platform-fastify/index.d.ts": "export declare class FastifyAdapter {}\n",
+    },
+    (projectDir) => {
+      const result = run(["FileInterceptor"], projectDir);
+      assert.equal(result.status, 0, `stdout: ${result.stdout} stderr: ${result.stderr}`);
+      assert.match(result.stdout, /^@nestjs\/platform-express@11\.2\.0$/m);
+      assert.match(result.stdout, /The express flavour\./);
+    },
+  );
+});
+
+test("a package with zero ES exports says why, rather than looking empty", () => {
+  withScratchProject(
+    {
+      "node_modules/cjs-typed/package.json": JSON.stringify({ name: "cjs-typed", version: "1.0.0", types: "index.d.ts" }),
+      "node_modules/cjs-typed/index.d.ts": "declare function e(): void;\ndeclare namespace e { const x: 1; }\nexport = e;\n",
+    },
+    (projectDir) => {
+      const result = run(["cjs-typed"], projectDir);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /^0 exports, 0 public$/m);
+      assert.match(result.stdout.replace(/\n/g, " "), /No ES module exports found\. If this package's types use CommonJS `export =`/);
+    },
+  );
+});

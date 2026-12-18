@@ -1,6 +1,6 @@
-import { wrapText } from "../core/render/ansi.ts";
+import { bold, wrapText } from "../core/render/ansi.ts";
 import type { RenderOptions } from "../core/render/ansi.ts";
-import type { SymbolRecord } from "../core/extract/types.ts";
+import type { MemberRecord, SymbolRecord } from "../core/extract/types.ts";
 import type { AliasFile } from "./aliases.ts";
 import { resolveSeeUrl } from "./guides/index.ts";
 import type { GuidesFile } from "./guides/types.ts";
@@ -44,18 +44,62 @@ function renderSeeAlso(see: { url: string }[], guidesFile: GuidesFile, aliasFile
   return lines;
 }
 
-// Renders the doc body indented four: wrapped paragraphs, bulleted lists with a hanging indent, highlighted code examples indented a further four.
-function renderDocBody(doc: string, options: RenderOptions): string[] {
+// Renders a doc body at `indent` columns: wrapped paragraphs, bold headings, bulleted lists with a hanging indent, highlighted code examples indented a further four.
+function renderDocBody(doc: string, options: RenderOptions, indent = 4): string[] {
+  const pad = " ".repeat(indent);
   const sections = docBlocks(doc).map((block) => {
-    if (block.kind === "paragraph") return wrapText(plainText(block.text), Math.max(1, options.width - 4)).map((l) => `    ${l}`);
+    if (block.kind === "paragraph") return wrapText(plainText(block.text), Math.max(1, options.width - indent)).map((l) => `${pad}${l}`);
+    if (block.kind === "heading") return wrapText(plainText(block.text), Math.max(1, options.width - indent)).map((l) => `${pad}${bold(l, options)}`);
     if (block.kind === "list") {
       return block.items.flatMap((item) =>
-        wrapText(plainText(item), Math.max(1, options.width - 6)).map((l, i) => (i === 0 ? `    • ${l}` : `      ${l}`)),
+        wrapText(plainText(item), Math.max(1, options.width - indent - 2)).map((l, i) => (i === 0 ? `${pad}• ${l}` : `${pad}  ${l}`)),
       );
     }
-    return renderCodeLines(block.code, { ...options, width: Math.max(1, options.width - 8) }).map((l) => `        ${l}`);
+    return renderCodeLines(block.code, { ...options, width: Math.max(1, options.width - indent - 4) }).map((l) => `${pad}    ${l}`);
   });
   return sections.flatMap((section, i) => (i === 0 ? section : ["", ...section]));
+}
+
+// A member's leading modifiers include `protected` — subclass API, listed only under --all.
+function isProtectedMember(member: MemberRecord): boolean {
+  return /^(?:(?:public|static|readonly|abstract|declare|override|accessor)\s+)*protected\s/.test(member.signature);
+}
+
+// The tags worth a line under a member: its default value and any deprecation; @remarks text reads as more prose.
+function memberNotes(member: MemberRecord): { remarks: string[]; lines: string[] } {
+  const remarks = member.tags.filter((t) => t.name === "remarks" && t.text.trim()).map((t) => t.text);
+  const lines: string[] = [];
+  for (const tag of member.tags) {
+    if (tag.name === "default" || tag.name === "defaultValue") lines.push(`Default: ${tag.text.trim()}`);
+    else if (tag.name === "deprecated") lines.push(tag.text.trim() ? `Deprecated: ${tag.text.trim()}` : "Deprecated.");
+  }
+  return { remarks, lines };
+}
+
+// One line per member signature (overloads each on their own), wrapped with a hanging indent; a documented member's prose, default, and deprecation follow at indent eight, set apart by blank lines.
+function renderMembers(members: MemberRecord[] | undefined, options: RenderOptions, all: boolean): string[] {
+  if (!members || members.length === 0) return [];
+  const shown = all ? members : members.filter((m) => !isProtectedMember(m));
+  const hidden = members.length - shown.length;
+  if (shown.length === 0 && hidden === 0) return [];
+
+  const lines: string[] = ["  Members"];
+  let previousDocumented = false;
+  for (const member of shown) {
+    const { remarks, lines: noteLines } = memberNotes(member);
+    const documented = member.doc.length > 0 || remarks.length > 0 || noteLines.length > 0;
+    if ((documented || previousDocumented) && lines.length > 1) lines.push("");
+    for (const overload of member.signature.split("\n")) {
+      const wrapped = wrapText(overload, Math.max(1, options.width - 8));
+      lines.push(`    ${wrapped[0]}`, ...wrapped.slice(1).map((l) => `        ${l}`));
+    }
+    const body = [member.doc, ...remarks].filter((d) => d.trim().length > 0).join("\n\n");
+    if (body) lines.push(...renderDocBody(body, options, 8));
+    for (const note of noteLines) lines.push(...wrapText(note, Math.max(1, options.width - 8)).map((l) => `        ${l}`));
+    previousDocumented = documented;
+  }
+  if (hidden > 0) lines.push("", `    (${hidden} protected member${hidden === 1 ? "" : "s"} not shown; --all lists them)`);
+  return lines;
 }
 
 // Renders one symbol's signature, doc, parameters, and see-also links; a package can ship zero JSDoc, so the doc section always shows an explicit fallback line rather than going blank.
@@ -66,6 +110,7 @@ export function renderSymbol(
   guidesFile: GuidesFile,
   aliasFile: AliasFile,
   options: RenderOptions,
+  all = false,
 ): string {
   const lines: string[] = [`${packageName}@${packageVersion}`, ""];
 
@@ -77,15 +122,18 @@ export function renderSymbol(
   }
   lines.push("");
 
+  const memberLines = renderMembers(symbol.members, options, all);
   if (symbol.doc) {
-    lines.push(...renderDocBody(symbol.doc, options));
-  } else {
-    lines.push(...wrapText(NO_DOC_LINE, Math.max(1, options.width - 4)).map((l) => `    ${l}`));
+    lines.push(...renderDocBody(symbol.doc, options), "");
+  } else if (!symbol.members?.some((m) => m.doc.length > 0)) {
+    // Members carrying their own docs are documentation enough; the fallback line is for a symbol with nothing at all.
+    lines.push(...wrapText(NO_DOC_LINE, Math.max(1, options.width - 4)).map((l) => `    ${l}`), "");
   }
-  lines.push("");
 
   const paramLines = renderParameters(symbol.tags, options.width);
   if (paramLines.length > 0) lines.push(...paramLines, "");
+
+  if (memberLines.length > 0) lines.push(...memberLines, "");
 
   const seeAlsoLines = renderSeeAlso(symbol.see, guidesFile, aliasFile);
   if (seeAlsoLines.length > 0) lines.push(...seeAlsoLines, "");

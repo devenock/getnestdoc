@@ -34,5 +34,16 @@ export function sanitizeSymbolRecord(symbol: SymbolRecord): SymbolRecord {
     tags: symbol.tags.map((tag) => ({ name: sanitizeExtractedText(tag.name), text: sanitizeExtractedText(tag.text) })),
     see: symbol.see.map((link) => ({ text: sanitizeExtractedText(link.text), url: sanitizeExtractedText(link.url) })),
     file: sanitizeExtractedText(symbol.file),
+    ...(symbol.members
+      ? {
+          members: symbol.members.map((member) => ({
+            ...member,
+            name: sanitizeExtractedText(member.name),
+            signature: sanitizeExtractedText(member.signature),
+            doc: sanitizeExtractedText(member.doc),
+            tags: member.tags.map((tag) => ({ name: sanitizeExtractedText(tag.name), text: sanitizeExtractedText(tag.text) })),
+          })),
+        }
+      : {}),
   };
 }

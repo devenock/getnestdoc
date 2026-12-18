@@ -117,6 +117,7 @@ async function renderBareSymbolQuery(
   guidesFile: GuidesFile,
   aliasFile: AliasFile,
   options: RenderOptions,
+  all: boolean,
 ): Promise<{ output: string; exitCode: 0 | 1 } | { error: string; exitCode: 1 | 3 } | undefined> {
   const resolved = await resolveBareSymbol(name, dataDir, cwd);
   if (resolved.status === "not-found") return undefined;
@@ -129,7 +130,7 @@ async function renderBareSymbolQuery(
     const message = `"${resolved.name}" is exported by ${resolved.packageName}, which isn't installed here. Try \`npm i ${resolved.packageName}\`.`;
     return { output: resolved.pnpRoot !== undefined ? `${message}\n${pnpNote(resolved.pnpRoot)}` : message, exitCode: 0 };
   }
-  const output = renderSymbol(resolved.packageName, resolved.packageVersion, resolved.symbol, guidesFile, aliasFile, options);
+  const output = renderSymbol(resolved.packageName, resolved.packageVersion, resolved.symbol, guidesFile, aliasFile, options, all);
   return { output: withOrigin(output, resolved.packageName, resolved.packageVersion, resolved.origin), exitCode: 0 };
 }
 
@@ -153,7 +154,7 @@ export function createProgram(dataDir: string): Command {
     // Mutually exclusive: together they'd skip every resolution step and report a miss for any query.
     .addOption(new Option("--guide", "force guide resolution (steps 1-2 only)").conflicts("api"))
     .addOption(new Option("--api", "force package/symbol resolution (steps 3-5 only)").conflicts("guide"))
-    .option("--all", "include non-public exports in a package index")
+    .option("--all", "include non-public exports in a package index, and protected members of a class")
     .option("--clear-cache", "delete the extracted-symbol cache")
     .action(async (query: string | undefined, opts: { js?: boolean; guide?: boolean; api?: boolean; all?: boolean; clearCache?: boolean }) => {
       if (opts.clearCache) {
@@ -200,7 +201,7 @@ export function createProgram(dataDir: string): Command {
             const { packageName, packageVersion, symbols } = resolved.result;
             const symbol = symbols.find((s) => s.name === split.symbolName);
             if (symbol) {
-              const symbolOutput = renderSymbol(packageName, packageVersion, symbol, guidesFile, aliasFile, renderOptions);
+              const symbolOutput = renderSymbol(packageName, packageVersion, symbol, guidesFile, aliasFile, renderOptions, opts.all === true);
               await writeOutput(withOrigin(symbolOutput, packageName, packageVersion, resolved.result));
               return;
             }
@@ -242,7 +243,7 @@ export function createProgram(dataDir: string): Command {
             await writeIndexResult(await renderPackageIndexForQuery(query, opts.all === true, renderOptions, cwd, dataDir));
             return;
           } else {
-            const bare = await renderBareSymbolQuery(classified.name, dataDir, cwd, guidesFile, aliasFile, renderOptions);
+            const bare = await renderBareSymbolQuery(classified.name, dataDir, cwd, guidesFile, aliasFile, renderOptions, opts.all === true);
             if (bare) {
               await writeBareResult(bare);
               return;
@@ -258,7 +259,7 @@ export function createProgram(dataDir: string): Command {
             return;
           }
 
-          const bare = await renderBareSymbolQuery(query, dataDir, cwd, guidesFile, aliasFile, renderOptions);
+          const bare = await renderBareSymbolQuery(query, dataDir, cwd, guidesFile, aliasFile, renderOptions, opts.all === true);
           if (bare) {
             await writeBareResult(bare);
             return;

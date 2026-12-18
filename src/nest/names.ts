@@ -78,6 +78,16 @@ async function scanInstalledPackagesForName(name: string, startDir: string, data
   return { status: "found", ...matches[0]! };
 }
 
+// The installed owners whose installed version really exports `name` (extracting, then caching, any not yet cached).
+async function installedOwnersExporting(owners: string[], name: string, startDir: string): Promise<string[]> {
+  const exporting: string[] = [];
+  for (const owner of owners) {
+    const resolved = await resolvePackageSymbols(owner, startDir);
+    if (resolved.status === "found" && resolved.result.symbols.some((s) => s.name === name)) exporting.push(owner);
+  }
+  return exporting;
+}
+
 // Resolves a bare symbol name to its package; `name` has already had a leading "@" stripped by the caller.
 export async function resolveBareSymbol(name: string, dataDir: string, startDir: string): Promise<BareSymbolResolution> {
   const nameIndex = loadNameIndex(dataDir);
@@ -89,8 +99,11 @@ export async function resolveBareSymbol(name: string, dataDir: string, startDir:
   let packageName = owners[0]!;
   if (owners.length > 1) {
     const installed = owners.filter((owner) => findPackageDir(splitModuleSpecifier(owner).packageName, startDir) !== undefined);
-    if (installed.length !== 1) return { status: "ambiguous", packageNames: owners };
-    packageName = installed[0]!;
+    if (installed.length === 0) return { status: "ambiguous", packageNames: owners };
+    // Several installed: the index was built from the latest releases, so ask the installed versions themselves — platform-fastify only exports FileInterceptor from 12.3, so on an older project platform-express is the only real answer.
+    const exporting = installed.length === 1 ? installed : await installedOwnersExporting(installed, name, startDir);
+    if (exporting.length !== 1) return { status: "ambiguous", packageNames: exporting.length > 1 ? exporting : owners };
+    packageName = exporting[0]!;
   }
 
   const resolved = await resolvePackageSymbolsOrBundled(packageName, startDir, dataDir);

@@ -512,3 +512,32 @@ A package query may carry a subpath. It resolves through the `exports` map by No
 - Every explicitly named entry point of the official scope is documented: verified with the TypeScript checker as an oracle, export for export, across all three majors.
 - The shorthand table applies to the first segment: `platform-fastify/multipart` → `@nestjs/platform-fastify/multipart`.
 - A bare word containing a slash that isn't a known package (`fundamentals/custom-provider`) is unaffected and still falls through to guide suggestions.
+
+---
+
+## ADR-0015: Class and interface members as structured records
+
+**Status:** Accepted · **Date:** 2026-12-18
+
+### Context
+
+A class or interface's `signature` was its whole declaration text, whitespace collapsed to one line. For anything with a body that was unreadable: `nest-doc common.ValidationPipe` printed about thirty lines of run-on text, `private` and `protected` members mixed in with the public API. Worse, member JSDoc was stripped along with every other `/** */` block, so `ValidationPipeOptions` — the options object users actually configure — said "No documentation available" while its `errorFormat` and `maxErrorMessagesLength` members carry real docs, including `@default 1_000_000`. Options interfaces are a large part of Nest's configuration surface (`NestApplicationOptions`, module `forRoot` options), and their per-option docs were unreachable.
+
+### Decision
+
+`SymbolRecord` gains an optional `members: MemberRecord[]` (SPEC.md §3) for a class or interface with at least one member; its `signature` becomes the declaration head. Each member records its name, kind, signature as written, JSDoc prose, and tags.
+
+- `private` and `#private` members are dropped at extraction: a declaration file only carries them to complete the type's shape.
+- `protected` members are kept but rendered only under `--all` — the existing "include non-public" flag — because they can bury the public API (`ValidationPipe`: 3 public, 29 protected). A count line says they exist.
+- Same-name members (overloads, a get/set pair) merge the way ADR-0011 merges declarations: one signature line each, first documented prose, union of tags. Static and instance members never merge.
+- An empty body keeps its full text (`class Cache { }`) — there's nothing to list.
+- Inherited members aren't resolved: parse-only (ADR-0002) has no type graph, and the head names the base type to look up next.
+
+`CACHE_FORMAT_VERSION` 5 → 6. `data/packages.json` was regenerated at the same pinned versions (`--pin`); export lists, versions, and `names.json` are byte-for-byte unchanged, and 687 class/interface records gained members.
+
+### Consequences
+
+- `data/packages.json` grows 983 KB → 1.43 MB (124 → 191 KB gzipped). The bundled-fallback path measured 44.7 → 45.6 ms median; budget 150 ms.
+- The record shape changed, so every new field went through `sanitizeSymbolRecord` and the cache validator (a wrong-shaped `members` deletes the entry), per ADR-0009.
+- `verify:scope` compares top-level exports and docs; member docs have no checker oracle there yet.
+

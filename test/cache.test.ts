@@ -301,6 +301,12 @@ test("a parseable cache entry with the wrong shape is deleted and treated as a m
     sampleCacheFile({
       symbols: [{ name: "X", kind: "const", signature: "", doc: "", tags: [{ name: 1 }], see: [], isPublicApi: true, file: "a", line: 1 }] as unknown as CacheFile["symbols"],
     }),
+    sampleCacheFile({
+      symbols: [{ name: "X", kind: "class", signature: "", doc: "", tags: [], see: [], isPublicApi: true, file: "a", line: 1, members: "nope" }] as unknown as CacheFile["symbols"],
+    }),
+    sampleCacheFile({
+      symbols: [{ name: "X", kind: "class", signature: "", doc: "", tags: [], see: [], isPublicApi: true, file: "a", line: 1, members: [{ name: "m", kind: "warp", signature: "", doc: "", tags: [] }] }] as unknown as CacheFile["symbols"],
+    }),
     null,
     [1, 2],
   ];
@@ -346,6 +352,22 @@ test("every SymbolRecord string field is sanitized on read, including name and f
     for (const value of [symbol.name, symbol.file, symbol.tags[0]!.name]) {
       assert.ok(!value.includes(esc) && !value.includes("\x07"), `control byte survived: ${JSON.stringify(value)}`);
     }
+  } finally {
+    rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test("member strings are sanitized on read too", () => {
+  const cacheDir = tempCacheDir();
+  try {
+    const esc = "\x1b";
+    const filePath = mustGetCacheFilePath(cacheDir, "@nestjs/common", "12.0.1");
+    const member = { name: `m${esc}`, kind: "method", signature: `m()${esc}]52;c;x\x07`, doc: `d\u009d`, tags: [{ name: "default", text: `1${esc}` }] };
+    writeFileSync(filePath, JSON.stringify(sampleCacheFile({ symbols: [{ name: "X", kind: "class", signature: "class X", doc: "", tags: [], see: [], isPublicApi: true, file: "a", line: 1, members: [member] }] as unknown as CacheFile["symbols"] })));
+    const read = readCache(cacheDir, "@nestjs/common", "12.0.1");
+    const serialized = JSON.stringify(read!.symbols[0]!.members);
+    assert.ok(!serialized.includes("\\u001b") && !serialized.includes("\\u009d") && !serialized.includes("\\u0007"), serialized);
+    assert.equal(read!.symbols[0]!.members![0]!.signature, "m()]52;c;x");
   } finally {
     rmSync(cacheDir, { recursive: true, force: true });
   }
