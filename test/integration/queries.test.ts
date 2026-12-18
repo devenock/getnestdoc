@@ -425,3 +425,31 @@ test("a package with zero ES exports says why, rather than looking empty", () =>
     },
   );
 });
+
+// Regression: `nest-doc @nestjs/comon` answered "Try `npm i @nestjs/comon`" with exit 0 — advice to install a name that
+// doesn't exist (or, in another scope like @nest/, one anybody could register).
+test("a near-miss of an official package name is a miss suggesting the real package, never an npm i hint", () => {
+  withScratchProject({}, (projectDir) => {
+    for (const [query, suggestion] of [
+      ["@nestjs/comon", "common"],
+      ["@nest/common", "common"],
+      ["@nestjs/comon/internal", "common"],
+      ["@nestjs/comon.Injectable", "common.Injectable"],
+    ] as const) {
+      const result = run([query], projectDir);
+      assert.equal(result.status, 1, `${query}: ${result.stdout}${result.stderr}`);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, /isn't installed here, and isn't an official NestJS package\.\n\nDid you mean\?\n/);
+      assert.match(result.stderr, new RegExp(`^ {2}nest-doc ${suggestion.replace(".", "\\.")}$`, "m"));
+      assert.doesNotMatch(result.stderr + result.stdout, /npm i/);
+    }
+    // Not close to any official name: still the plain, actionable not-installed answer.
+    const unrelated = run(["@acme/widgets"], projectDir);
+    assert.equal(unrelated.status, 0);
+    assert.match(unrelated.stdout, /"@acme\/widgets" isn't installed here\. Try `npm i @acme\/widgets`\./);
+    // A real package in an unrelated scope that happens to share an official name is never called a typo.
+    const otherScope = run(["@acme/config"], projectDir);
+    assert.equal(otherScope.status, 0);
+    assert.match(otherScope.stdout, /"@acme\/config" isn't installed here\. Try `npm i @acme\/config`\./);
+  });
+});

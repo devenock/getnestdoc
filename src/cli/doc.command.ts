@@ -13,7 +13,7 @@ import { clearCache } from "../core/cache/store.ts";
 import { renderSymbol } from "../nest/render-symbol.ts";
 import { renderPackageIndex } from "../nest/render-package-index.ts";
 import { loadGuideCorpus, runUpdate } from "../nest/update.ts";
-import { shorthandFor } from "../nest/package-scope.ts";
+import { officialPackageNames, shorthandFor } from "../nest/package-scope.ts";
 import { splitModuleSpecifier } from "../core/resolve/specifier.ts";
 import { findPnpRoot } from "../core/resolve/find-package.ts";
 import type { GuidesFile } from "../nest/guides/types.ts";
@@ -54,8 +54,21 @@ async function renderPackageIndexForQuery(packageQuery: string, all: boolean, op
   return { output: withOrigin(renderPackageIndex(packageName, packageVersion, symbols, all, options, entryPoints), packageName, packageVersion, resolved.result) };
 }
 
+// A scoped name that isn't installed but is a near miss of an official package (`@nestjs/comon`, `@nest/common`) is almost certainly a typo: suggest the real package rather than advise installing an unverified name someone could have registered. Only a scope at or within two edits of @nestjs counts, so a real `@acme/config` is never taken for `@nestjs/config`.
+function typoOfOfficialPackage(packageName: string): string[] {
+  const root = splitModuleSpecifier(packageName).packageName;
+  const match = /^(@[^/]+)\/(.+)$/.exec(root);
+  if (!match) return [];
+  const [, scope, name] = match as unknown as [string, string, string];
+  if (officialPackageNames().includes(root)) return [];
+  if (scope !== "@nestjs" && suggest(scope, ["@nestjs"]).length === 0) return [];
+  return suggest(name, officialPackageNames().map((full) => full.slice("@nestjs/".length))).map((short) => `@nestjs/${short}`);
+}
+
 async function writeIndexResult(result: IndexResult): Promise<void> {
-  if ("notInstalled" in result) await writeOutput(result.pnpRoot !== undefined ? `${notInstalledMessage(result.installName)}\n${pnpNote(result.pnpRoot)}` : notInstalledMessage(result.installName));
+  const typoOf = "notInstalled" in result ? typoOfOfficialPackage(result.packageName) : [];
+  if (typoOf.length > 0) writeMiss(`"${(result as { packageName: string }).packageName}" isn't installed here, and isn't an official NestJS package.`, typoOf.map(shorthandFor));
+  else if ("notInstalled" in result) await writeOutput(result.pnpRoot !== undefined ? `${notInstalledMessage(result.installName)}\n${pnpNote(result.pnpRoot)}` : notInstalledMessage(result.installName));
   else if ("miss" in result) writeMiss(result.miss.headline, result.miss.suggestions);
   else if ("error" in result) {
     writeError(`${result.error}\n`);
@@ -152,18 +165,44 @@ export function createProgram(dataDir: string): Command {
     .argument("[query]", "guide slug (or slug#section), concept name, package name, package.Symbol, @Decorator, or bare symbol name")
     .option("--js", "show JavaScript code samples instead of TypeScript")
     // Mutually exclusive: together they'd skip every resolution step and report a miss for any query.
-    .addOption(new Option("--guide", "force guide resolution (steps 1-2 only)").conflicts("api"))
-    .addOption(new Option("--api", "force package/symbol resolution (steps 3-5 only)").conflicts("guide"))
+    .addOption(new Option("--guide", "only look for a guide (skip packages and symbols)").conflicts("api"))
+    .addOption(new Option("--api", "only look for a package or symbol (skip guides)").conflicts("guide"))
     .option("--all", "include non-public exports in a package index, and protected members of a class")
-    .option("--clear-cache", "delete the extracted-symbol cache")
+    .option("--clear-cache", "delete the extracted-symbol cache (e.g. after reinstalling a package at the same version)")
+    .addHelpText(
+      "after",
+      `
+Examples:
+  nest-doc interceptors                      a guide
+  nest-doc interceptors#binding-interceptors one section of a guide
+  nest-doc providers                         a concept (the guide is components.md)
+  nest-doc @Get                              a decorator, from your node_modules
+  nest-doc common.Injectable                 a symbol in a package (common = @nestjs/common)
+  nest-doc @nestjs/common                    everything a package exports
+  nest-doc @nestjs/platform-fastify/multipart  a subpath entry point
+  nest-doc common.ValidationPipe --all       include protected members
+
+Symbols are read from the nearest node_modules, so they match the version you have
+installed; official @nestjs/* packages that aren't installed fall back to bundled
+reference docs, labelled as such. Everything works offline except \`nest-doc update\`.`,
+    )
     .action(async (query: string | undefined, opts: { js?: boolean; guide?: boolean; api?: boolean; all?: boolean; clearCache?: boolean }) => {
       if (opts.clearCache) {
-        clearCache(getCacheDir());
+        if (query) {
+          writeError("error: --clear-cache doesn't take a query; run it on its own");
+          process.exitCode = 2;
+          return;
+        }
+        const cacheDir = getCacheDir();
+        clearCache(cacheDir);
+        writeLine(`Cleared the symbol cache (${cacheDir}).`);
         return;
       }
 
       if (!query) {
-        writeError("error: missing required argument 'query'\n");
+        // Usage on stderr with the error, so a bare `nest-doc` shows what to type next; stdout stays empty and the exit code stays a usage error.
+        writeError("error: missing required argument 'query'\n\n");
+        program.outputHelp({ error: true });
         process.exitCode = 2;
         return;
       }
@@ -190,6 +229,15 @@ export function createProgram(dataDir: string): Command {
         const split = splitPackageSymbol(query);
         if (split) {
           const resolved = await resolvePackageSymbolsOrBundled(split.packageQuery, cwd, dataDir);
+
+          // `@nestjs/comon.Injectable`: the package part is a typo of an official package — suggest the corrected lookup.
+          if (resolved.status === "not-installed") {
+            const typoOf = typoOfOfficialPackage(resolved.packageName);
+            if (typoOf.length > 0) {
+              writeMiss(`"${resolved.packageName}" isn't installed here, and isn't an official NestJS package.`, typoOf.map((name) => `${shorthandFor(name)}.${split.symbolName}`));
+              return;
+            }
+          }
 
           if (resolved.status === "unusable") {
             writeError(`${resolved.message}\n`);

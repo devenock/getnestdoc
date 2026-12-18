@@ -115,13 +115,18 @@ export function hardWrapVisible(text: string, width: number): string[] {
   return lines;
 }
 
+// The usual conventions: FORCE_COLOR=0/false turns colour off and any other non-empty value forces it on (it wins over NO_COLOR, as in Node and most CLIs); a non-empty NO_COLOR turns it off (an empty one is ignored, per no-color.org); otherwise colour follows whether stdout is a terminal.
+export function colorEnabled(env: Record<string, string | undefined>, isTTY: boolean): boolean {
+  const force = env.FORCE_COLOR;
+  if (force !== undefined && force !== "") return force !== "0" && force.toLowerCase() !== "false";
+  if (env.NO_COLOR !== undefined && env.NO_COLOR !== "") return false;
+  return isTTY;
+}
+
 // The one impure function in this module — everything else takes RenderOptions explicitly and stays testable without mocking process.env/stdout.
 export function resolveRenderOptions(): RenderOptions {
   const isTTY = process.stdout.isTTY === true;
-  const noColor = process.env.NO_COLOR !== undefined;
-  const forceColor = process.env.FORCE_COLOR !== undefined;
-
-  const color = forceColor ? true : noColor ? false : isTTY;
+  const color = colorEnabled(process.env, isTTY);
   // Capped at 100, floored at 40; 80 when the terminal doesn't report a width, same as when it isn't a terminal.
   const width = isTTY ? Math.max(40, Math.min(process.stdout.columns || 80, 100)) : 80;
 
