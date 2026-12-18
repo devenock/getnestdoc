@@ -463,6 +463,8 @@ Matching is exact first, then punctuation-insensitive (both sides lowercased, ru
 - `#` is safe unquoted in POSIX shells mid-word, so the printed form is copy-pasteable as-is.
 - "See also" entries on symbols still print without anchors, matching SPEC.md §4.1.
 
+**Update (2026-12-18, ADR-0016):** the docs restructure added links written GitHub-style, with punctuation *deleted* rather than collapsed (`#whats-different` for "What's different", `#extend-socketio` for "Extend socket.io"). Matching gained a third, equally conservative step that compares both sides with punctuation deleted. Against docs 35fce71: 939 hints, 938 land on their section; the one left (`recipes/crud-generator#crud-generator`, heading "CRUD generator (TypeScript only)") prints the whole guide with a note. The previous six misses, `migration#nodejs-requirements` included, all resolve now.
+
 ---
 
 ## ADR-0013: `nest-doc update` writes to a per-user, per-version data directory
@@ -540,4 +542,47 @@ A class or interface's `signature` was its whole declaration text, whitespace co
 - `data/packages.json` grows 983 KB → 1.43 MB (124 → 191 KB gzipped). The bundled-fallback path measured 44.7 → 45.6 ms median; budget 150 ms.
 - The record shape changed, so every new field went through `sanitizeSymbolRecord` and the cache validator (a wrong-shaped `members` deletes the entry), per ADR-0009.
 - `verify:scope` compares top-level exports and docs; member docs have no checker oracle there yet.
+
+## ADR-0016: Following the docs site's redirects through a restructure
+
+**Status:** Accepted · **Date:** 2026-12-18
+
+### Context
+
+Upstream docs.nestjs.com (35fce71) split the Techniques section into Application, Data, and HTTP. It also moved several recipes and added AI, MCP, Reliability, Migrating, and Tutorials sections: 143 guides became 193, and 30 old guide files are gone. The site keeps the old URLs alive with Angular redirects, mostly through new helpers: `{ path: 'validation', redirectTo: movedTo('/application/validation') }`. The alias builder read only `{ path, component }` pairs, so it ignored every redirect. That broke two things.
+
+- `nest-doc update`, the runtime path, had already pulled the new layout. After running it, `nest-doc techniques/validation` (a slug the CLI's own hints had printed for months) was a miss.
+- Our slugs are file paths, not URLs. `techniques/mongo` and `techniques/sessions` were never URLs, so no upstream redirect covers them.
+
+### Decision
+
+- **Follow redirects.** A redirect whose target is a string, or a call whose first argument is a string (`movedTo`, `splitInto` and any future helper of that shape), maps the old URL to the guide the target lands on. Relative targets resolve against the parent route, as Angular does. Chains are followed a bounded number of times. A real route always wins over a redirect. A target that lands on no guide, the `**` wildcard, and any non-string redirect are skipped, never guessed.
+- **Carry forward the previous table.** The build reads the committed `data/aliases.json`, and `nest-doc update` reads the packaged one. If an old URL pointed at a file slug that no longer exists, and the same URL now resolves through a redirect, the old file slug becomes an alias of the new guide. Aliases carried this way persist while their target exists. The rule is derived from data, not hand-maintained, in keeping with §6.2.
+- **No invented successors.** The six pages upstream removed without a redirect (`recipes/necord`, `recipes/suites`, `recipes/documentation`, `recipes/mongodb`, `recipes/sql-typeorm`, `recipes/sql-sequelize`) stay misses, which matches the site's own 404s. The miss suggestions still offer nearby slugs.
+
+### Consequences
+
+- Every query that resolved against the 143-guide corpus still resolves, except those six. `test/integration/queries.test.ts` pins representative old slugs and a section link into a moved guide.
+- `data/guides.json` grows from 4.0 MB to 11 MB, because the upstream markdown itself grew from 1.8 MB to 4.7 MB. Parsing it now takes ~30 ms instead of ~11 ms, and every hot path is ~18 ms slower (median ~63–66 ms, budget 150 ms), since every lookup tries the guide corpus first. The packed tarball grows by about the same factor. ARCHITECTURE.md §9 records this and names the remedy for the next increase: split the corpus into an index plus per-guide bodies.
+- The fixture snapshot was re-pinned to 35fce71: the alias transform changed, and only the new routes exercise redirects (FIXTURES.md).
+
+## ADR-0017: Bundled reference data is MIT-only
+
+**Status:** Accepted · **Date:** 2026-12-18
+
+### Context
+
+`data/packages.json` (ADR-0010) copies each bundled package's JSDoc into this package, which is published under MIT. Every `@nestjs/*` package was MIT when that ADR was written. `@nestjs/observe` is not anymore. Releases after 0.3.20 are under the "NestJS Observe Agent License", which grants copying and distribution only for instrumenting your own applications with the NestJS Observe service, and requires any distributed copy to carry that licence and its NOTICE. Published getnestdoc versions bundle `@nestjs/observe@0.3.21`. Nothing in the build checked licences, so the change went unnoticed.
+
+### Decision
+
+- `@nestjs/observe` is removed from the bundled set. `nest-doc @nestjs/observe` without an install now prints the standard "isn't installed here" line, exit 0. With an install, it resolves from `node_modules` like any package: reading the user's own copy in place redistributes nothing.
+- `scripts/build-packages.ts` refuses to bundle any package whose `package.json` `license` isn't exactly `MIT`. The error names the package and both ways forward. A future licence change fails the build instead of shipping.
+- Pinning `@nestjs/observe@0.3.20`, the last MIT release, was considered and rejected. It would label year-old docs as the reference version of a fast-moving package.
+
+### Consequences
+
+- The bundled set is 42 entries (`names.json`: 1418 names), down from 43. `verify:scope` still covers `observe` against live installs.
+- Already-published versions still contain 0.3.21 data. Whether to deprecate those versions, or ask NestJS about them, is a maintainer decision outside this repo.
+- LICENSE now attributes the bundled JSDoc to its MIT copyright holders.
 

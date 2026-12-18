@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { marked } from "marked";
-import { buildUrlToSlug } from "../src/nest/update/aliases-transform.ts";
+import { buildUrlToSlug, carryForwardAliases } from "../src/nest/update/aliases-transform.ts";
 import { transformMarkdown } from "../src/nest/update/guides-transform.ts";
 import { rewriteInternalLinks } from "../src/nest/update/rewrite-links.ts";
 import type { GuideToken } from "../scripts/lib/guides-types.ts";
@@ -67,6 +67,48 @@ test("the four known naive-mapping-defeating entries resolve", () => {
   assert.equal(urlToSlug.get("middleware"), "middlewares");
   assert.equal(urlToSlug.get("fundamentals/injection-scopes"), "fundamentals/provider-scopes");
   assert.equal(urlToSlug.get("fundamentals/custom-providers"), "fundamentals/dependency-injection");
+});
+
+test("upstream redirects resolve to the guide they land on: strings, movedTo(), splitInto(), relative, chained", () => {
+  // movedTo('/application/validation') in techniques.routes.ts
+  assert.equal(urlToSlug.get("techniques/validation"), "application/validation");
+  // movedTo('/data/mongodb'): the target is a URL, whose guide file is data/mongo.md
+  assert.equal(urlToSlug.get("techniques/mongodb"), "data/mongo");
+  // splitInto('/data/overview', DATABASE_SECTIONS): the fragment-less default target
+  assert.equal(urlToSlug.get("techniques/database"), "data/overview");
+  // a plain absolute string: { path: 'sentry', redirectTo: '/observability/error-monitoring' }
+  assert.equal(urlToSlug.get("recipes/sentry"), "observability/error-monitoring");
+  // a relative empty-path redirect: { path: '', redirectTo: 'overview' } under /mcp
+  assert.equal(urlToSlug.get("mcp"), "mcp/overview");
+  // a real route always wins over a redirect of the same URL
+  assert.equal(urlToSlug.get("providers"), "components");
+  assert.ok(![...urlToSlug.keys()].some((url) => url.includes("*")), "the ** wildcard never becomes an alias");
+});
+
+test("carryForwardAliases keeps renamed file slugs and earlier carried aliases, never invents a target", () => {
+  const slugs = new Set(["data/mongo", "http/sessions", "application/validation"]);
+  const table = new Map([
+    ["techniques/mongodb", "data/mongo"],
+    ["techniques/session", "http/sessions"],
+    ["application/validation", "application/validation"],
+  ]);
+  carryForwardAliases(
+    table,
+    {
+      "techniques/mongodb": "techniques/mongo", // renamed: the same URL now lands on data/mongo
+      "techniques/session": "techniques/sessions",
+      "old/carried": "application/validation", // carried by an earlier generation, target still exists
+      "recipes/necord": "recipes/necord", // removed upstream with no redirect: stays a miss
+      "techniques/gone": "techniques/gone-slug",
+    },
+    slugs,
+  );
+  assert.equal(table.get("techniques/mongo"), "data/mongo");
+  assert.equal(table.get("techniques/sessions"), "http/sessions");
+  assert.equal(table.get("old/carried"), "application/validation");
+  assert.equal(table.has("recipes/necord"), false);
+  assert.equal(table.has("techniques/gone-slug"), false);
+  assert.equal(table.get("techniques/mongodb"), "data/mongo", "an entry the new table has is never overwritten");
 });
 
 test("every urlToSlug value is a key in the guide corpus", () => {

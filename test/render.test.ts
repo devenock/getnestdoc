@@ -8,7 +8,7 @@ import type { GuidesFile } from "../scripts/lib/guides-types.ts";
 import type { TableToken } from "../src/core/render/types.ts";
 
 const GUIDES_PATH = fileURLToPath(new URL("../data/guides.json", import.meta.url));
-const EXPECTED_GUIDE_COUNT = 143;
+const EXPECTED_GUIDE_COUNT = 193;
 const WIDTHS = [40, 80, 100];
 
 function stripAnsi(text: string): string {
@@ -22,7 +22,7 @@ before(() => {
   guidesFile = JSON.parse(readFileSync(GUIDES_PATH, "utf8")) as GuidesFile;
 });
 
-test("all 143 guides render without throwing", () => {
+test("all 193 guides render without throwing", () => {
   const slugs = Object.keys(guidesFile.guides);
   assert.equal(slugs.length, EXPECTED_GUIDE_COUNT);
   for (const slug of slugs) {

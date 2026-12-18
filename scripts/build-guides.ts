@@ -7,7 +7,7 @@ import { fetchAndExtractRepo, fetchSourceCommit } from "../src/nest/update/fetch
 import { transformMarkdown } from "../src/nest/update/guides-transform.ts";
 import type { CodeToken, Guide, GuidesFile } from "./lib/guides-types.ts";
 
-const EXPECTED_GUIDE_COUNT = 143;
+const EXPECTED_GUIDE_COUNT = 193;
 
 function walkMarkdownFiles(dir: string): string[] {
   const out: string[] = [];

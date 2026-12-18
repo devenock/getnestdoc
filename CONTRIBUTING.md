@@ -22,7 +22,7 @@ cd getnestdoc
 npm install
 ```
 
-Node 22.6 or newer. There is no build step for development — Node's native TypeScript execution runs `.ts` files directly:
+Node 22.18 or newer for development (the first 22.x line where type stripping is on without a flag; the published bundle itself needs only the `engines` floor, 22.6). There is no build step for development — Node's native TypeScript execution runs `.ts` files directly:
 
 ```bash
 node src/main.ts interceptors

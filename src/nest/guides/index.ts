@@ -41,6 +41,12 @@ export type GuideLookup = {
   missingAnchor?: string;
 };
 
+// GitHub-style ids delete punctuation instead ("what's-different" → "whats-different", "socket.io" → "socketio"),
+// and newer links in the corpus follow that convention.
+function strippedAnchor(anchor: string): string {
+  return anchor.toLowerCase().replace(/[^a-z0-9\s-]+/g, "").replace(/\s+/g, "-");
+}
+
 // Resolves "slug" or "slug#anchor"; a matched anchor narrows to that heading's section, up to the next heading of the same or shallower depth.
 export function findGuideSection(query: string, guidesFile: GuidesFile, aliasFile: AliasFile): GuideLookup | undefined {
   const hashIndex = query.indexOf("#");
@@ -51,7 +57,9 @@ export function findGuideSection(query: string, guidesFile: GuidesFile, aliasFil
   if (anchor.length === 0) return { guide, tokens: guide.tokens };
 
   const heading =
-    guide.headings.find((h) => h.anchor === anchor.toLowerCase()) ?? guide.headings.find((h) => looseAnchor(h.anchor) === looseAnchor(anchor));
+    guide.headings.find((h) => h.anchor === anchor.toLowerCase()) ??
+    guide.headings.find((h) => looseAnchor(h.anchor) === looseAnchor(anchor)) ??
+    guide.headings.find((h) => strippedAnchor(h.anchor) === strippedAnchor(anchor));
   if (!heading) return { guide, tokens: guide.tokens, missingAnchor: anchor };
 
   const next = guide.headings.find((h) => h.tokenIndex > heading.tokenIndex && h.depth <= heading.depth);

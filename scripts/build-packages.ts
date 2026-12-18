@@ -14,7 +14,10 @@ import { installPackage } from "./lib/install-npm-package.ts";
 import type { SymbolRecord } from "../src/core/extract/types.ts";
 
 // Every name in src/nest/package-scope.ts's OFFICIAL_SCOPE_NAMES except cli and mau, which ship
-// only a `bin` entry (no main/types/exports at all) — pure CLI executables, nothing to document.
+// only a `bin` entry (no main/types/exports at all) — pure CLI executables, nothing to document —
+// and observe, whose releases after 0.3.20 are under the NestJS Observe Agent License rather than MIT:
+// bundling its JSDoc would redistribute it outside that license's grant. A live install is still read
+// in place, which redistributes nothing. ADR-0017.
 const PACKAGE_NAMES = [
   "common",
   "core",
@@ -43,7 +46,6 @@ const PACKAGE_NAMES = [
   "mapped-types",
   "mercurius",
   "mongoose",
-  "observe",
   "passport",
   "schedule",
   "schematics",
@@ -94,6 +96,15 @@ async function main(): Promise<void> {
       if (!found) {
         skipped.push(`${packageName}: extracted but findPackageDir couldn't locate it`);
         continue;
+      }
+
+      // Bundled data copies the package's JSDoc into this MIT-licensed package; only MIT text may be copied.
+      const license = (JSON.parse(readFileSync(join(found.packageDir, "package.json"), "utf8")) as { license?: unknown }).license;
+      if (license !== "MIT") {
+        throw new Error(
+          `${packageName}@${version} is licensed ${JSON.stringify(license)}, not MIT. Bundling it would redistribute its docs ` +
+            "under terms this package can't pass on — remove it from PACKAGE_NAMES (live installs still resolve) or get the licensing reviewed.",
+        );
       }
 
       if (found.manifestError) {

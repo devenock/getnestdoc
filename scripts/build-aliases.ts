@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fetchAndExtractRepo, fetchSourceCommit } from "../src/nest/update/fetch-docs-repo.ts";
-import { buildUrlToSlug } from "../src/nest/update/aliases-transform.ts";
+import { buildUrlToSlug, carryForwardAliases } from "../src/nest/update/aliases-transform.ts";
 import type { AliasFile } from "./lib/aliases-types.ts";
 import type { GuidesFile } from "./lib/guides-types.ts";
 import { rewriteInternalLinks } from "../src/nest/update/rewrite-links.ts";
@@ -36,6 +36,9 @@ async function main(): Promise<void> {
     const pagesRoot = join(repoRoot, "src", "app", "homepage", "pages");
 
     const urlToSlug = buildUrlToSlug(ts, appRoutesPath, pagesRoot, guideSlugs);
+    // The committed table is the previous generation: see carryForwardAliases.
+    const previous = (JSON.parse(readFileSync("data/aliases.json", "utf8")) as AliasFile).urlToSlug;
+    carryForwardAliases(urlToSlug, previous, guideSlugs);
 
     const aliasFile: AliasFile = {
       version: 1,

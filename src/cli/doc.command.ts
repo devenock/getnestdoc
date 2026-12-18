@@ -17,7 +17,7 @@ import { expandPackageShorthand, officialPackageNames, shorthandFor } from "../n
 import { splitModuleSpecifier } from "../core/resolve/specifier.ts";
 import { findPnpRoot } from "../core/resolve/find-package.ts";
 import type { GuidesFile } from "../nest/guides/types.ts";
-import type { AliasFile } from "../nest/aliases.ts";
+import { loadAliases, type AliasFile } from "../nest/aliases.ts";
 import type { RenderOptions } from "../core/render/ansi.ts";
 
 // Splits on the *last* dot, not the first — platform-socket.io is a real package name with a literal "." in it, and a SymbolRecord name never contains one.
@@ -331,7 +331,7 @@ reference docs, labelled as such. Everything works offline except \`nest-doc upd
     .command("update")
     .description("refresh the guide corpus from docs.nestjs.com (the only networked command)")
     .action(async () => {
-      const result = await runUpdate(pkg.version, writeLine);
+      const result = await runUpdate(pkg.version, writeLine, loadAliases(dataDir).urlToSlug);
       writeLine(`Updated: ${result.guideCount} guides, ${result.aliasCount} aliases (commit ${result.sourceCommit.slice(0, 7)}), stored in ${result.dataDir}.`);
     });
 

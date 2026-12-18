@@ -38,6 +38,18 @@ function resolveComponentSlug(fileDir: string, importSpec: string, pagesRoot: st
   return relative(pagesRoot, componentDir).split(sep).join("/");
 }
 
+// A redirect is either a string, or a helper call whose first argument is the target path — upstream's
+// `movedTo('/http/cookies')` and `splitInto('/data/overview', sections)` (the default, fragment-less target).
+// Anything else (a function, a computed path) yields undefined and the redirect is skipped, never guessed.
+function redirectTarget(ts: typeof TS, initializer: TS.Expression): string | undefined {
+  if (ts.isStringLiteral(initializer)) return initializer.text;
+  if (ts.isCallExpression(initializer)) {
+    const arg = initializer.arguments[0];
+    if (arg && ts.isStringLiteral(arg)) return arg.text;
+  }
+  return undefined;
+}
+
 function parseRouteArray(
   ts: typeof TS,
   array: TS.ArrayLiteralExpression,
@@ -68,9 +80,8 @@ function parseRouteArray(
     }
 
     const redirectToProp = findObjectProp(ts, element, "redirectTo");
-    if (redirectToProp && ts.isStringLiteral(redirectToProp.initializer)) {
-      route.redirectTo = redirectToProp.initializer.text;
-    }
+    const redirect = redirectToProp && redirectTarget(ts, redirectToProp.initializer);
+    if (redirect !== undefined) route.redirectTo = redirect;
 
     const loadChildrenProp = findObjectProp(ts, element, "loadChildren");
     if (loadChildrenProp) {
@@ -123,6 +134,7 @@ function parseRoutesFile(ts: typeof TS, sourceText: string, fileName: string, fi
 // Walks the full route graph from app.routes.ts, reading loadChildren files as encountered — the one graph-walk both build-aliases.ts and its tests need.
 export function buildUrlToSlug(ts: typeof TS, appRoutesPath: string, pagesRoot: string, guideSlugs: Set<string>): Map<string, string> {
   const table = new Map<string, string>();
+  const redirects: { from: string; to: string }[] = [];
 
   function walk(routes: ParsedRoute[], urlPrefix: string[], fileDir: string): void {
     for (const route of routes) {
@@ -138,6 +150,13 @@ export function buildUrlToSlug(ts: typeof TS, appRoutesPath: string, pagesRoot: 
         }
         // First occurrence wins, matching Angular's own route-matching order (verified: 'enterprise' is defined twice in the real tree).
         if (!table.has(urlPath)) table.set(urlPath, route.slug);
+      }
+
+      if (route.redirectTo !== undefined && route.path !== "**" && urlPath !== "") {
+        // Angular resolves an absolute target from the root and a relative one against the route's parent.
+        const target = route.redirectTo.split("#")[0]!.split("?")[0]!;
+        const to = target.startsWith("/") ? target.slice(1) : [...urlPrefix, target].filter(Boolean).join("/");
+        redirects.push({ from: urlPath, to: to.replace(/\/+$/, "") });
       }
 
       if (route.children) {
@@ -158,5 +177,38 @@ export function buildUrlToSlug(ts: typeof TS, appRoutesPath: string, pagesRoot: 
   const rootRoutes = parseRoutesFile(ts, readFileSync(appRoutesPath, "utf8"), appRoutesPath, appDir, pagesRoot);
   walk(rootRoutes, [], appDir);
 
+  // Old URLs that upstream now redirects (the Techniques split, moved recipes) keep resolving to the guide
+  // they land on, so a slug that worked before a docs restructure keeps working after it. A real route always
+  // wins over a redirect; chains are followed a bounded number of times; a target that lands on no guide is
+  // dropped rather than guessed.
+  for (let pass = 0; pass < 5; pass++) {
+    let added = false;
+    for (const { from, to } of redirects) {
+      if (table.has(from)) continue;
+      const slug = table.get(to);
+      if (slug !== undefined) {
+        table.set(from, slug);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+
   return table;
+}
+
+// Keeps queries that worked against the previous corpus working after an upstream restructure, derived from the
+// previous alias table rather than hand-maintained. Two rules, both only for keys the new table doesn't already have:
+// - a renamed guide file: `url → oldSlug` before, `url → newSlug` now (via an upstream redirect), and `oldSlug` is
+//   gone — `oldSlug` becomes an alias of `newSlug` (e.g. `techniques/mongo` → `data/mongo`);
+// - an alias carried forward earlier keeps pointing at its guide while that guide exists.
+// A page upstream removed without a redirect stays a miss, matching the site.
+export function carryForwardAliases(table: Map<string, string>, previous: Record<string, string>, guideSlugs: Set<string>): void {
+  for (const [url, oldSlug] of Object.entries(previous)) {
+    const newSlug = table.get(url);
+    if (newSlug !== undefined && !guideSlugs.has(oldSlug) && !table.has(oldSlug)) table.set(oldSlug, newSlug);
+  }
+  for (const [key, slug] of Object.entries(previous)) {
+    if (!table.has(key) && !guideSlugs.has(key) && guideSlugs.has(slug)) table.set(key, slug);
+  }
 }

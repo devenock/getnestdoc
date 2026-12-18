@@ -55,7 +55,7 @@ Three Nest majors for `@nestjs/common`, because packaging changed across them an
 
 **Exact counts, not "some symbols".** Extraction handling only `export *` finds 155 of 206 real exports and looks correct — the missing 51 are named re-exports. An exact-count assertion is the only thing that catches this; a loose one ("at least some symbols") would pass anyway. Same principle wherever a silent-truncation bug is possible.
 
-**Render the whole corpus, not a sample.** Hand-written renderers fail on the one file with a nested table inside a list. Iterate all 143 guides, every time.
+**Render the whole corpus, not a sample.** Hand-written renderers fail on the one file with a nested table inside a list. Iterate all 193 guides, every time.
 
 **Every latency-relevant change re-runs the benchmark.** Headroom is ~100 ms on every hot path (ARCHITECTURE.md §9) — generous, which is exactly how it gets spent unnoticed. A regression is invisible without a threshold.
 
