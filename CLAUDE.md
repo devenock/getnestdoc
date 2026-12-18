@@ -8,7 +8,7 @@ A terminal documentation reader for NestJS. Installs as `getnestdoc`, runs as `n
 
 ## Constraints that are not negotiable
 
-**Latency budget is 150 ms.** This is the product, not a nice-to-have — the tool competes with alt-tabbing to a browser. Before adding any dependency, measure its bundled import cost. The CI benchmark fails the build on regression. Hot paths (guide, cached symbol, bundled symbol) measure ~65 ms, so headroom is roughly 85 ms — most of the fixed cost is parsing the 11 MB guide corpus; see ARCHITECTURE.md §9.
+**Latency budget is 150 ms.** This is the product, not a nice-to-have — the tool competes with alt-tabbing to a browser. Before adding any dependency, measure its bundled import cost. The CI benchmark fails the build on regression. Hot paths (guide, cached symbol, bundled symbol) measure ~65–72 ms, so headroom is roughly 80 ms — most of the fixed cost is parsing the 11 MB guide corpus; see ARCHITECTURE.md §9.
 
 **`typescript` is pinned to `6.0.3` exactly.** Version 7 is the Go port and exports only `version` and `versionMajorMinor`. Do not widen this range. Do not "upgrade to latest". See ADR-0001.
 

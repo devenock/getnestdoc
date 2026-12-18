@@ -563,7 +563,7 @@ Upstream docs.nestjs.com (35fce71) split the Techniques section into Application
 ### Consequences
 
 - Every query that resolved against the 143-guide corpus still resolves, except those six. `test/integration/queries.test.ts` pins representative old slugs and a section link into a moved guide.
-- `data/guides.json` grows from 4.0 MB to 11 MB, because the upstream markdown itself grew from 1.8 MB to 4.7 MB. Parsing it now takes ~30 ms instead of ~11 ms, and every hot path is ~18 ms slower (median ~63–66 ms, budget 150 ms), since every lookup tries the guide corpus first. The packed tarball grows by about the same factor. ARCHITECTURE.md §9 records this and names the remedy for the next increase: split the corpus into an index plus per-guide bodies.
+- `data/guides.json` grows from 4.0 MB to 11 MB, because the upstream markdown itself grew from 1.8 MB to 4.7 MB. Parsing it now takes ~30 ms instead of ~11 ms, and every hot path is ~18 ms slower (median ~63–72 ms across runs, budget 150 ms), since every lookup tries the guide corpus first. The packed tarball grows by about the same factor. ARCHITECTURE.md §9 records this and names the remedy for the next increase: split the corpus into an index plus per-guide bodies.
 - The fixture snapshot was re-pinned to 35fce71: the alias transform changed, and only the new routes exercise redirects (FIXTURES.md).
 
 ## ADR-0017: Bundled reference data is MIT-only

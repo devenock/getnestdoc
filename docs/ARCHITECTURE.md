@@ -401,13 +401,13 @@ Measured with `scripts/bench.ts` (median of 17 timed runs after 3 warmups; the C
 | Lookup | Median | |
 |---|---|---|
 | `node -e ""` — process start, the floor | ~26 ms | not a bench call; for reference |
-| `nest-doc --version` — plus the bundled CLI | ~26 ms | budget 60 ms |
-| `nest-doc interceptors` — guide (includes ~30 ms to parse the 11 MB `guides.json`) | ~63 ms | budget 150 ms |
-| `nest-doc common.Injectable` — symbol, cached live install | ~64 ms | budget 150 ms |
-| `nest-doc throttler.Throttle` — symbol, bundled fallback | ~66 ms | budget 150 ms |
+| `nest-doc --version` — plus the bundled CLI | ~26–29 ms | budget 60 ms |
+| `nest-doc interceptors` — guide (includes ~30 ms to parse the 11 MB `guides.json`) | ~63–70 ms | budget 150 ms |
+| `nest-doc common.Injectable` — symbol, cached live install | ~64–71 ms | budget 150 ms |
+| `nest-doc throttler.Throttle` — symbol, bundled fallback | ~66–73 ms | budget 150 ms |
 | `nest-doc common.Injectable`, cold cache — loads typescript, extracts, writes cache | ~285 ms | once per package version |
 
-Headroom on every hot path is ~85 ms. The cold path is over budget by design and paid once; the cache exists for it.
+Headroom on every hot path is ~80 ms (ranges are run-to-run variation on one machine, December 2026). The cold path is over budget by design and paid once; the cache exists for it.
 
 **The guide corpus is the largest fixed cost.** Every lookup parses `guides.json` first, symbol lookups included, because a query is tried as a guide before a symbol. The docs-site restructure of late 2026 (ADR-0016) grew the corpus from 4 MB to 11 MB and every hot path by ~18 ms. The next increase should be met by splitting the corpus (a small slug/title/alias index, one file per guide body) rather than by spending more headroom.
 
