@@ -80,3 +80,28 @@ export function extractJsDoc(ts: typeof TS, node: TS.Node): JsDocResult {
 
   return { doc, tags, see, isPublicApi };
 }
+
+// Merges same-name declarations into one record: the first documented declaration's prose, plus every declaration's tags (@param deduplicated by name) and @see links.
+export function mergeDeclarationDocs(docs: JsDocResult[]): JsDocResult {
+  const primary = docs.find((d) => d.doc.length > 0) ?? docs[0]!;
+  const tags: JsDocResult["tags"] = [];
+  const tagKeys = new Set<string>();
+  const see: JsDocResult["see"] = [];
+  const seeUrls = new Set<string>();
+
+  for (const result of docs) {
+    for (const tag of result.tags) {
+      const key = tag.name === "param" ? `param\0${tag.text.split(" ")[0]}` : `${tag.name}\0${tag.text}`;
+      if (tagKeys.has(key)) continue;
+      tagKeys.add(key);
+      tags.push(tag);
+    }
+    for (const link of result.see) {
+      if (seeUrls.has(link.url)) continue;
+      seeUrls.add(link.url);
+      see.push(link);
+    }
+  }
+
+  return { doc: primary.doc, tags, see, isPublicApi: docs.some((d) => d.isPublicApi) };
+}

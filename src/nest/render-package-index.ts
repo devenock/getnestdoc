@@ -1,4 +1,4 @@
-import { visibleLength } from "../core/render/ansi.ts";
+import { visibleLength, wrapText } from "../core/render/ansi.ts";
 import type { RenderOptions } from "../core/render/ansi.ts";
 import type { SymbolKind, SymbolRecord } from "../core/extract/types.ts";
 import { shorthandFor } from "./package-scope.ts";
@@ -65,6 +65,10 @@ export function renderPackageIndex(packageName: string, packageVersion: string, 
   }
 
   const lines: string[] = [`${packageName}@${packageVersion}`, `${symbols.length} exports, ${publicCount} public`, ""];
+  // Zero ES exports almost always means CommonJS `export =` declarations (most @types/* packages) — say so rather than imply the package is empty.
+  if (symbols.length === 0) {
+    lines.push(...wrapText("No ES module exports found. If this package's types use CommonJS `export =` (as many @types/* packages do), nest-doc can't list them — it reads `export` declarations only.", options.width), "");
+  }
 
   for (const bucket of BUCKET_ORDER) {
     const entries = buckets.get(bucket);

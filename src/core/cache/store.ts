@@ -14,7 +14,7 @@ export type CacheFile = {
   symbols: SymbolRecord[];
 };
 
-export const CACHE_FORMAT_VERSION = 5;
+export const CACHE_FORMAT_VERSION = 6;
 let warnedUnwritable = false;
 let warnedUnsafePath = false;
 
@@ -45,8 +45,17 @@ function isSymbolRecord(value: unknown): value is SymbolRecord {
     isStringPairList(s.see, "text", "url") &&
     typeof s.isPublicApi === "boolean" &&
     typeof s.file === "string" &&
-    typeof s.line === "number"
+    typeof s.line === "number" &&
+    (s.members === undefined || (Array.isArray(s.members) && s.members.every(isMemberRecord)))
   );
+}
+
+const MEMBER_KINDS = new Set<string>(["property", "method", "constructor", "accessor", "index", "call"]);
+
+function isMemberRecord(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  const m = value as Record<string, unknown>;
+  return typeof m.name === "string" && typeof m.kind === "string" && MEMBER_KINDS.has(m.kind) && typeof m.signature === "string" && typeof m.doc === "string" && isStringPairList(m.tags, "name", "text");
 }
 
 function deleteQuietly(filePath: string): void {

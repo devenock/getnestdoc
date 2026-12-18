@@ -18,7 +18,7 @@ A single global npm package. One binary. Data that ships inside the package, plu
 │  data/guides.json      4.0 MB   pre-tokenised guide corpus       │
 │  data/aliases.json       7 KB   URL → guide slug table           │
 │  data/names.json        60 KB   bare symbol name → package(s)    │
-│  data/packages.json    983 KB   bundled @nestjs/* symbols        │
+│  data/packages.json   1.4 MB   bundled @nestjs/* symbols        │
 └──────────────────────────────────────────────────────────────────┘
                               │
                     reads at runtime
@@ -238,7 +238,8 @@ For each exported name, from its declaration node(s):
 | `name` | the name it's exported as (not the source name, for an aliased re-export) |
 | `doc` | `node.jsDoc.at(-1).comment` |
 | `tags` | `node.jsDoc.at(-1).tags[]` — name and reconstructed text |
-| `signature` | `node.getText()`, JSDoc blocks stripped, whitespace collapsed |
+| `signature` | `node.getText()`, JSDoc blocks stripped, whitespace collapsed — for a class or interface with members, only the head (`class ValidationPipe implements PipeTransform`) |
+| `members` | class/interface only: each non-`private` member's name, kind, signature, JSDoc prose and tags; overloads and get/set pairs merge (ADR-0015) |
 | `see` | `tags` filtered to `see`, link text and URL parsed out |
 | `isPublicApi` | `tags` includes `publicApi` |
 | `file`, `line` | declaration site, `file` relative to the package directory (prefixed with the dependency's name for a symbol re-exported from one) — provenance only, not rendered |
@@ -253,7 +254,7 @@ Same-name declarations — function overloads and declaration merging alike — 
 ~/.cache/getnestdoc/@nestjs+common@12.0.1.json      (XDG_CACHE_HOME aware)
 ```
 
-Key is package name plus exact resolved version from its `package.json`. Version is part of the key, so upgrades invalidate naturally and no staleness check is needed. The entry's format `version` (currently 2) is bumped whenever extraction output changes for the same package version, so a tool upgrade never keeps serving records from an older extractor. Writes are atomic — temp file plus rename — so concurrent invocations cannot tear a cache entry. Reads validate every field consumers use; a wrongly-shaped entry is deleted and treated as a miss.
+Key is package name plus exact resolved version from its `package.json`. Version is part of the key, so upgrades invalidate naturally and no staleness check is needed. The entry's format `version` (`CACHE_FORMAT_VERSION`, currently 6) is bumped whenever extraction output changes for the same package version, so a tool upgrade never keeps serving records from an older extractor. Writes are atomic — temp file plus rename — so concurrent invocations cannot tear a cache entry. Reads validate every field consumers use; a wrongly-shaped entry is deleted and treated as a miss.
 
 Measured: 150 KB for 220 symbols, 0.5 ms to read and parse. A cold `nest-doc common.Injectable` (load typescript, extract, write cache) is ~285 ms end to end; cached it's within the normal ~50 ms lookup (§9).
 

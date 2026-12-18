@@ -5,8 +5,8 @@ import { resolveEntryTypes } from "../resolve/entry-types.ts";
 import { findPackageDir } from "../resolve/find-package.ts";
 import type { DeclarationEntry, FileExports } from "./parse.ts";
 import { getFileExports, parseSourceFile } from "./parse.ts";
-import type { JsDocResult } from "./jsdoc.ts";
-import { extractJsDoc } from "./jsdoc.ts";
+import { extractJsDoc, mergeDeclarationDocs } from "./jsdoc.ts";
+import { declarationHead, extractMembers } from "./members.ts";
 import { extractSignature } from "./signature.ts";
 import { sanitizeSymbolRecord } from "./sanitize.ts";
 import { loadTypeScript } from "./typescript-loader.ts";
@@ -54,31 +54,6 @@ function resolveModuleSpecifier(fromDir: string, specifier: string, scope: Scope
   return bare ? { file: bare.entryFile, scope: bare.scope } : undefined;
 }
 
-// Merges same-name declarations into one record: the first documented declaration's prose, plus every declaration's tags (@param deduplicated by name) and @see links.
-function mergeDeclarationDocs(docs: JsDocResult[]): JsDocResult {
-  const primary = docs.find((d) => d.doc.length > 0) ?? docs[0]!;
-  const tags: JsDocResult["tags"] = [];
-  const tagKeys = new Set<string>();
-  const see: JsDocResult["see"] = [];
-  const seeUrls = new Set<string>();
-
-  for (const result of docs) {
-    for (const tag of result.tags) {
-      const key = tag.name === "param" ? `param\0${tag.text.split(" ")[0]}` : `${tag.name}\0${tag.text}`;
-      if (tagKeys.has(key)) continue;
-      tagKeys.add(key);
-      tags.push(tag);
-    }
-    for (const link of result.see) {
-      if (seeUrls.has(link.url)) continue;
-      seeUrls.add(link.url);
-      see.push(link);
-    }
-  }
-
-  return { doc: primary.doc, tags, see, isPublicApi: docs.some((d) => d.isPublicApi) };
-}
-
 function buildSymbolRecord(
   ts: typeof TS,
   name: string,
@@ -89,7 +64,9 @@ function buildSymbolRecord(
 ): SymbolRecord {
   // Overloads and declaration merging alike (`abstract class Cache {}` + `interface Cache …`): every declaration's signature, one per line. The kind is the first value declaration's — the class, function, enum, or const a user actually writes — else the first.
   const { doc, tags, see, isPublicApi } = entries.length > 1 ? mergeDeclarationDocs(entries.map((e) => extractJsDoc(ts, e.node))) : extractJsDoc(ts, entries[0]!.node);
-  const signature = entries.map((e) => extractSignature(e.node, sourceFile)).join("\n");
+  // A class or interface with members shows only its head here; the body becomes `members`, one entry per member, instead of one run-on line.
+  const signature = entries.map((e) => declarationHead(ts, e.node, sourceFile) ?? extractSignature(e.node, sourceFile)).join("\n");
+  const members = extractMembers(ts, entries.map((e) => e.node), sourceFile);
   const primary = entries.find((e) => e.kind !== "interface" && e.kind !== "type") ?? entries[0]!;
   const { line } = sourceFile.getLineAndCharacterOfPosition(primary.node.getStart(sourceFile));
 
@@ -103,6 +80,7 @@ function buildSymbolRecord(
     isPublicApi,
     file: scope.label ? `${scope.label}/${relative(scope.root, filePath)}` : relative(scope.root, filePath),
     line: line + 1, // 1-based
+    ...(members ? { members } : {}),
   });
 }
 

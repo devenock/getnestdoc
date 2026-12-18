@@ -9,10 +9,11 @@ export function plainText(doc: string): string {
     .replace(/\*([^*]*)\*/g, "$1");
 }
 
-export type DocBlock = { kind: "paragraph"; text: string } | { kind: "list"; items: string[] } | { kind: "code"; code: string };
+export type DocBlock = { kind: "paragraph"; text: string } | { kind: "heading"; text: string } | { kind: "list"; items: string[] } | { kind: "code"; code: string };
 
 const FENCE_RE = /^\s*```/;
 const LIST_ITEM_RE = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/;
+const HEADING_RE = /^\s*#{1,6}\s+(.*?)\s*#*\s*$/;
 
 // Strips the indentation every non-blank line shares, so a code example indented inside a JSDoc block renders flush.
 function dedent(lines: string[]): string {
@@ -49,6 +50,14 @@ export function docBlocks(doc: string): DocBlock[] {
 
     if (line.trim().length === 0) {
       flush();
+      continue;
+    }
+
+    // A markdown heading (`### Specifying an entry module` in NestFactory's docs) is its own block, never paragraph text.
+    const heading = HEADING_RE.exec(line);
+    if (heading) {
+      flush();
+      blocks.push({ kind: "heading", text: heading[1]! });
       continue;
     }
 

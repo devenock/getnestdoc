@@ -140,7 +140,7 @@ Path: `${XDG_CACHE_HOME:-~/.cache}/getnestdoc/<name>@<version>.json`, with `/` i
 
 ```ts
 type CacheFile = {
-  version: 5;            // bump invalidates every entry — bumped whenever extraction output changes
+  version: 6;            // bump invalidates every entry — bumped whenever extraction output changes
   package: string;
   packageVersion: string;
   entryFile: string;     // absolute path extraction started from
@@ -158,6 +158,15 @@ type SymbolRecord = {
   isPublicApi: boolean;
   file: string;          // relative to package root; "<dependency>/<path>" when re-exported from a dependency
   line: number;          // 1-based
+  members?: MemberRecord[]; // class/interface with ≥1 non-private member only; `signature` is then just the head (ADR-0015)
+};
+
+type MemberRecord = {
+  name: string;          // "transform", "constructor", "[index]" for an index signature, "(call)"/"new" for call/construct signatures
+  kind: "property" | "method" | "constructor" | "accessor" | "index" | "call";
+  signature: string;     // as written, JSDoc stripped, no trailing ";" — one line per overload / get+set accessor
+  doc: string;
+  tags: { name: string; text: string }[];
 };
 ```
 
@@ -191,6 +200,8 @@ function Injectable(options?: InjectableOptions): ClassDecorator
     nest-doc fundamentals/custom-providers
     nest-doc fundamentals/injection-scopes
 ```
+
+A class or interface prints its head as the signature and a `Members` section after `Parameters`: one line per member signature (four in), a documented member's prose, `@remarks`, `Default:` and `Deprecated:` lines at eight, documented members set apart by blank lines. `protected` members print only with `--all`; otherwise a closing line counts them. The "No documentation available" line is omitted when members carry docs.
 
 Rules: package and resolved version on line 1. Signature unindented. Doc body indented four spaces, wrapped. Sections indented two, contents four. `See also` entries are runnable commands, not URLs.
 
