@@ -5,11 +5,14 @@ on:
     tags:
       - "v*.*.*"
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Tag matches package.json version
         run: |
@@ -19,11 +22,12 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.22.2"
 
       - run: npm ci
+      - run: npm audit --omit=dev
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
@@ -32,6 +36,7 @@ jobs:
       - run: npm run bench -- --budget=150 interceptors
       - run: npm run bench -- --budget=150 --cwd=test/fixtures common.Injectable
       - run: npm run bench -- --budget=150 --cwd=test/fixtures throttler.Throttle
+      - run: npm run smoke:pack
 
   publish:
     needs: verify
@@ -41,24 +46,23 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.22.2"
           registry-url: "https://registry.npmjs.org"
 
-      - run: npm ci
-      - run: npm run build
+      # This job holds the OIDC token npm trusts for publishing, so no dependency's install script runs here (the build
+      # needs none — esbuild's binary arrives as an optional dependency).
+      - run: npm ci --ignore-scripts
 
-      # Trusted Publishing needs npm 11.5.1+; setup-node's bundled version
-      # may lag behind. `npx npm@latest` runs a fresh npm just for this
-      # command instead of a global install, which failed here once
-      # already for reasons unrelated to publishing (see run 33413356850).
+      # Trusted Publishing needs npm 11.5.1+, newer than setup-node may bundle. Pinned exactly rather than @latest:
+      # whatever runs here runs with the publish token. `npm publish` runs the prepack build itself.
       - name: Publish
         run: |
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            npx --yes npm@latest publish --tag beta
+            npx --yes npm@11.21.3 publish --tag beta
           else
-            npx --yes npm@latest publish
+            npx --yes npm@11.21.3 publish
           fi

@@ -320,8 +320,8 @@ Runtime dependencies are a latency cost. Each addition needs a measured bundled 
 | Package | Version | Why | Loaded |
 |---|---|---|---|
 | `typescript` | `6.0.3` **exact** | Compiler API; 7.x removed it (ADR-0001) | lazily, cold symbol path only |
-| `commander` | `^15.0.0` | CLI parsing (ADR-0005) | always |
-| `marked` | `^18.0.11` | tokenising guides — `nest-doc update` only | lazily, `update` only |
+| `commander` | `^15.1.0` | CLI parsing (ADR-0005) | always |
+| `marked` | `^18.4.2` | tokenising guides — `nest-doc update` only | lazily, `update` only |
 
 `marked` is a runtime dependency only because `nest-doc update` re-runs the guide pipeline on the user's machine. Guides ship pre-tokenised, so no lookup ever loads it.
 
