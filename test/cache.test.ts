@@ -64,14 +64,20 @@ test("cache is written after the first extraction, and a warm lookup does not re
     const after = existsSync(cacheFilePath);
     assert.equal(after, true, "cache file should exist after the first (cold) extraction");
 
+    // Proof the warm lookup is served from the cache, independent of timing: a marker planted in the cache file must
+    // come back. (Absolute wall-clock bounds failed on loaded CI runners — `npm run bench` is the latency gate.)
+    const cached = JSON.parse(readFileSync(cacheFilePath, "utf8")) as { symbols: { doc: string }[] };
+    cached.symbols[0]!.doc = "planted-by-cache-test";
+    writeFileSync(cacheFilePath, JSON.stringify(cached));
+
     const warmStart = process.hrtime.bigint();
     const warm = await resolvePackageSymbols("@nestjs/common", FIXTURES_ROOT);
     const warmMs = Number(process.hrtime.bigint() - warmStart) / 1e6;
     assert.equal(warm.status, "found");
+    if (warm.status === "found") assert.equal(warm.result.symbols[0]!.doc, "planted-by-cache-test", "the warm lookup re-extracted instead of reading the cache");
 
     console.log(`[cache.test] cold ${coldMs.toFixed(1)} ms, warm ${warmMs.toFixed(1)} ms`);
-    assert.ok(warmMs < coldMs / 4, `warm (${warmMs.toFixed(1)} ms) should be well under a quarter of cold (${coldMs.toFixed(1)} ms)`);
-    assert.ok(warmMs < 20, `warm lookup took ${warmMs.toFixed(1)} ms, expected well under 20 ms for a cache read`);
+    assert.ok(warmMs < coldMs, `warm (${warmMs.toFixed(1)} ms) should be faster than cold (${coldMs.toFixed(1)} ms), which loads typescript`);
 
     if (cold.status === "found" && warm.status === "found") {
       assert.equal(warm.result.symbols.length, cold.result.symbols.length);

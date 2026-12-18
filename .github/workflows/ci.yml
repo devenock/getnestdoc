@@ -27,7 +27,16 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
+      - name: npm test
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-output.txt
+      # Failing tests become annotations on the PR, readable without downloading the log.
+      - name: Annotate failing tests
+        if: failure()
+        shell: bash
+        run: node scripts/ci-annotate-failures.ts test-output.txt
 
   # Windows: no CI ran here before, and it's where the pager fallback bug lived (ADR-0008). Non-blocking until it has a
   # green history — make it required by removing continue-on-error once it does.
@@ -46,7 +55,16 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm ci
       - run: npm run build
-      - run: npm test
+      - name: npm test
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-output.txt
+      # Failing tests become annotations on the PR, readable without downloading the log.
+      - name: Annotate failing tests
+        if: failure()
+        shell: bash
+        run: node scripts/ci-annotate-failures.ts test-output.txt
 
   # The latency budget, on one pinned runtime so numbers stay comparable across commits.
   bench:

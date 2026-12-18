@@ -263,7 +263,7 @@ test("the fallback scan also covers symlinked packages (pnpm layout)", () => {
     },
     (projectDir) => {
       mkdirSync(join(projectDir, "node_modules", "@nestjs"), { recursive: true });
-      symlinkSync(join(projectDir, "store", "common"), join(projectDir, "node_modules", "@nestjs", "common"));
+      symlinkSync(join(projectDir, "store", "common"), join(projectDir, "node_modules", "@nestjs", "common"), "junction"); // "junction": a directory link Windows creates without admin rights; ignored on POSIX
       const result = run(["LinkedOnly"], projectDir);
       assert.equal(result.status, 0, `stderr: ${result.stderr}`);
       assert.match(result.stdout, /function LinkedOnly\(\): ClassDecorator/);
@@ -335,8 +335,8 @@ test("a globally installed package is found via the node_modules nest-doc itself
     mkdirSync(join(self, "dist"), { recursive: true });
     copyFileSync(BIN, join(self, "dist", "nest-doc.mjs"));
     copyFileSync(join(REPO_ROOT, "package.json"), join(self, "package.json"));
-    symlinkSync(join(REPO_ROOT, "data"), join(self, "data"));
-    symlinkSync(join(REPO_ROOT, "node_modules"), join(self, "node_modules"));
+    symlinkSync(join(REPO_ROOT, "data"), join(self, "data"), "junction"); // "junction": a directory link Windows creates without admin rights; ignored on POSIX
+    symlinkSync(join(REPO_ROOT, "node_modules"), join(self, "node_modules"), "junction");
     mkdirSync(join(globalRoot, "global-only"), { recursive: true });
     writeFileSync(join(globalRoot, "global-only", "package.json"), JSON.stringify({ name: "global-only", version: "3.0.0", types: "index.d.ts" }));
     writeFileSync(join(globalRoot, "global-only", "index.d.ts"), "export declare function fromGlobal(): void;\n");
