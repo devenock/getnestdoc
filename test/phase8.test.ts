@@ -172,7 +172,7 @@ test("a bare name mapping to multiple packages is ambiguous: exits 1, lists ever
   try {
     mkdirSync(join(scratchRoot, "dist"), { recursive: true });
     cpSync(BIN, join(scratchRoot, "dist", "nest-doc.mjs"));
-    symlinkSync(join(REPO_ROOT, "node_modules"), join(scratchRoot, "node_modules"));
+    symlinkSync(join(REPO_ROOT, "node_modules"), join(scratchRoot, "node_modules"), "junction"); // "junction": a directory link Windows creates without admin rights; ignored on POSIX
     cpSync(join(REPO_ROOT, "data"), join(scratchRoot, "data"), { recursive: true });
 
     const names = JSON.parse(readFileSync(join(scratchRoot, "data", "names.json"), "utf8")) as { names: Record<string, string[]> };

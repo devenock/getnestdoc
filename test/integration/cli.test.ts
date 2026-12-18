@@ -37,7 +37,7 @@ test("nest-doc -v is a shorthand for --version", () => {
 test("nest-doc --version resolves from an unrelated working directory", () => {
   const result = spawnSync(process.execPath, [BIN, "--version"], {
     encoding: "utf8",
-    cwd: "/tmp",
+    cwd: tmpdir(), // "/tmp" doesn't exist on Windows
   });
 
   assert.equal(result.status, 0);

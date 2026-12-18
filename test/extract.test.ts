@@ -91,11 +91,12 @@ test("reports the extraction count and cold extraction time", () => {
   // path and is exactly why Phase 7's cache matters: a warm lookup skips
   // extractPackage — and therefore this cost — entirely. In isolation this
   // measures 236-255 ms; observed as high as 401 ms under local `npm test`
-  // contention and 939.6 ms on a GitHub Actions ubuntu-latest runner. 2000 ms
-  // clears both with room to spare; the number itself, not this bound, is
-  // what gets reported and compared against the 207 ms baseline. The real
-  // latency gate is `npm run bench`, run as its own CI step.
-  assert.ok(extractionMs < 2000, `extraction took ${extractionMs.toFixed(1)} ms — profile before continuing`);
+  // contention and 939.6 ms on a GitHub Actions ubuntu-latest runner; shared
+  // macOS and Windows runners are slower still. This bound only catches a
+  // pathological regression (an accidental type-check, a quadratic walk); the
+  // number itself is what gets reported and compared against the 207 ms
+  // baseline. The real latency gate is `npm run bench`, run as its own CI step.
+  assert.ok(extractionMs < 10_000, `extraction took ${extractionMs.toFixed(1)} ms — profile before continuing`);
 });
 
 // SECURITY REGRESSION — a barrel's `export * from "<specifier>"` is text
@@ -352,7 +353,7 @@ test("a bare re-export resolves from the re-exporting file's real path (pnpm's s
     write(`${store}/@nestjs/bull-shared/index.d.ts`, `export declare function getQueueToken(): string;\n`);
     // Only the direct dependency is linked at the top level, as pnpm does; bull-shared exists only inside the store.
     mkdirSync(join(root, "node_modules", "@nestjs"), { recursive: true });
-    symlinkSync(join(root, store, "@nestjs", "bull"), join(root, "node_modules", "@nestjs", "bull"));
+    symlinkSync(join(root, store, "@nestjs", "bull"), join(root, "node_modules", "@nestjs", "bull"), "junction"); // "junction": a directory link Windows creates without admin rights; ignored on POSIX
     const packageDir = join(root, "node_modules", "@nestjs", "bull");
     const records = await extractPackage(join(packageDir, "index.d.ts"), packageDir);
     assert.deepEqual(records.map((r) => r.name), ["getQueueToken"]);
