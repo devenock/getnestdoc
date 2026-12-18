@@ -181,7 +181,7 @@ test("a dist/ entry may re-export from elsewhere inside its own package, but nev
 
     const records = await extractPackage(join(packageDir, "dist", "index.d.ts"), packageDir);
     assert.deepEqual(records.map((s) => s.name), ["shared"]);
-    assert.equal(records[0]!.file, join("types", "shared.d.ts"), "file is relative to the package root (SPEC.md §3)");
+    assert.equal(records[0]!.file, "types/shared.d.ts", "file is relative to the package root, /-separated on every platform (SPEC.md §3)");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
