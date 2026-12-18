@@ -78,7 +78,7 @@ scripts/bench.ts [--budget=ms] [--cwd=dir] [query]
   → exit 1 if median exceeds the threshold
 ```
 
-Thresholds live in the `--budget` argument at each call site in CI (`.github/workflows/ci.yml`, mirrored in `publish.yml`):
+Thresholds live in the `--budget` argument at each call site in CI (the `bench` job in `.github/workflows/ci.yml`, mirrored in `publish.yml`), on one pinned Node version so numbers stay comparable across commits:
 
 | Call | Path measured | Budget |
 |---|---|---|
@@ -88,6 +88,23 @@ Thresholds live in the `--budget` argument at each call site in CI (`.github/wor
 | `bench -- --budget=150 --cwd=test/fixtures throttler.Throttle` | symbol lookup, bundled fallback (ADR-0010) | 150 ms |
 
 ---
+
+## CI layout
+
+`.github/workflows/ci.yml` runs on every push to `main` and every PR:
+
+| Job | What |
+|---|---|
+| `test` | lint, typecheck, build, `npm test` — Node 22.x / 24.x / 26.x on Ubuntu and macOS |
+| `windows` | build and `npm test` on Node 22.x / 24.x — provisional (`continue-on-error`) until it has a green history |
+| `bench` | the four budgets above, Node 22.22.2 on Ubuntu |
+| `package` | `npm audit --omit=dev`, then `npm run smoke:pack` |
+
+Node 22.18 is the development floor — native type stripping is unflagged from there. The shipped bundle runs on older Node too; `engines` (≥ 22.6) is the user-facing floor.
+
+## Package smoke test
+
+`npm run smoke:pack` (`scripts/smoke-pack.ts`) packs the package exactly as `npm publish` would (`prepack` rebuilds `dist/` first), asserts the tarball holds exactly the expected eight files, installs it into a clean throwaway project with a real `@nestjs/common` from the fixtures, and runs a guide lookup, a cold and a cached symbol lookup, the bundled fallback, and a miss through the installed binary. It's the only test of what users actually install — a file missing from `files`, a stale bundle, a lost executable bit, or a dependency that only resolved through the repo's own `node_modules` all fail it. Networked (the tarball's dependencies come from the registry); runs in CI and before every publish.
 
 ## Scope conformance
 

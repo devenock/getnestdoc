@@ -5,31 +5,73 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  ci:
-    runs-on: ubuntu-latest
+  # The supported range, on the platforms users run. Node 22.18 is the floor for development: native type stripping is unflagged from there (the shipped bundle itself runs on older Node).
+  test:
+    name: test (node ${{ matrix.node }}, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ["22.x", "24.x", "26.x"]
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "22.22.2"
-
+          node-version: ${{ matrix.node }}
       - run: npm ci
-
       - run: npm run lint
-
       - run: npm run typecheck
-
       - run: npm run build
-
       - run: npm test
 
+  # Windows: no CI ran here before, and it's where the pager fallback bug lived (ADR-0008). Non-blocking until it has a
+  # green history — make it required by removing continue-on-error once it does.
+  windows:
+    name: test (node ${{ matrix.node }}, windows-latest, provisional)
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.x", "24.x"]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+  # The latency budget, on one pinned runtime so numbers stay comparable across commits.
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.22.2"
+      - run: npm ci
+      - run: npm run build
       - run: npm run bench
-
       - run: npm run bench -- --budget=150 interceptors
-
       # The symbol hot path: a cached live lookup against the committed fixtures, and the bundled fallback.
       - run: npm run bench -- --budget=150 --cwd=test/fixtures common.Injectable
-
       - run: npm run bench -- --budget=150 --cwd=test/fixtures throttler.Throttle
+
+  # What users actually install: pack, install the tarball into a clean project, run real lookups.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.22.2"
+      - run: npm ci
+      - run: npm audit --omit=dev
+      - run: npm run smoke:pack
