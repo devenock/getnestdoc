@@ -268,9 +268,9 @@ nest-doc <query> --api        force symbol
 nest-doc <query> --js         JavaScript code samples
 nest-doc --all <package>      include non-public exports
 nest-doc update               refresh guide corpus into $XDG_DATA_HOME/getnestdoc/<version>/ (only networked command)
-nest-doc --clear-cache
+nest-doc --clear-cache        on its own; prints what it cleared (a query alongside it is a usage error)
 nest-doc --version
-nest-doc --help
+nest-doc --help               usage with examples; a bare `nest-doc` prints the same usage to stderr, exit 2
 ```
 
 ### Resolution order
@@ -293,7 +293,7 @@ nest-doc --help
 | `@` + one capitalised word | decorator — `@Get`, `@Injectable` |
 | `@` + one lowercase word | exit 2 with a suggestion |
 
-A scoped package (step 3) or a recognised shorthand (`common`, `throttler`, and the rest of the official `@nestjs/*` scope) that resolves to a real package name falls back to `data/packages.json` (ADR-0010) when not installed, rendering real bundled docs with a note naming the bundled version — not installed *and* not part of the official scope prints `"<package>" isn't installed here. Try \`npm i <package>\`.` and exits 0, a known, actionable outcome, not a miss. Either way this is never a hard error. An unrecognised bare word still falls through to step 6.
+A scoped package (step 3) or a recognised shorthand (`common`, `throttler`, and the rest of the official `@nestjs/*` scope) that resolves to a real package name falls back to `data/packages.json` (ADR-0010) when not installed, rendering real bundled docs with a note naming the bundled version — not installed *and* not part of the official scope prints `"<package>" isn't installed here. Try \`npm i <package>\`.` and exits 0, a known, actionable outcome, not a miss — unless the scoped name is a near miss of an official package (`@nestjs/comon`, `@nest/common`, also in `package.Symbol` form): that's a typo, answered as a miss (exit 1, stderr) suggesting the real package, never with advice to install an unverified name. Either way this is never a hard error. An unrecognised bare word still falls through to step 6.
 
 Guides win ties: `nest-doc Module` resolves to the guide; `--api` forces the symbol.
 
@@ -315,10 +315,10 @@ A package query may carry a subpath (`@nestjs/common/internal`, shorthand `commo
 
 | Variable | Effect |
 |---|---|
-| `NO_COLOR` | disable ANSI, any value |
+| `NO_COLOR` | disable ANSI — any non-empty value (an empty one is ignored, per no-color.org) |
 | `XDG_CACHE_HOME` | cache location |
 | `XDG_DATA_HOME` | where `nest-doc update` stores a refreshed guide corpus (ADR-0013) |
-| `FORCE_COLOR` | force ANSI when not a TTY |
+| `FORCE_COLOR` | `0`/`false` disables ANSI; any other non-empty value forces it on, even when not a TTY. Wins over `NO_COLOR` |
 
 When `!process.stdout.isTTY`, colour is off and width is 80 regardless of `columns`.
 

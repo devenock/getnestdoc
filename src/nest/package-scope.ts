@@ -45,6 +45,11 @@ const OFFICIAL_SCOPE_NAMES = [
 
 const OFFICIAL_SCOPE = new Set<string>(OFFICIAL_SCOPE_NAMES);
 
+// Every official package's full name, for suggesting the real one when a query names a package that doesn't exist.
+export function officialPackageNames(): string[] {
+  return OFFICIAL_SCOPE_NAMES.map((name) => `@nestjs/${name}`);
+}
+
 // Names not in the table pass through unchanged, treated as literal package names; a subpath rides along ("platform-fastify/multipart").
 export function expandPackageShorthand(name: string): string {
   const slash = name.indexOf("/");

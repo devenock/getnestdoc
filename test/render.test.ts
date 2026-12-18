@@ -119,3 +119,19 @@ test("render width: 80 when a terminal reports no width, otherwise columns clamp
     stdout.columns = saved.columns;
   }
 });
+
+// Regression: FORCE_COLOR=0 forced colour *on* (any value counted), and an empty NO_COLOR turned it off.
+test("colour follows the FORCE_COLOR / NO_COLOR conventions", async () => {
+  const { colorEnabled } = await import("../src/core/render/ansi.ts");
+  assert.equal(colorEnabled({}, true), true);
+  assert.equal(colorEnabled({}, false), false);
+  assert.equal(colorEnabled({ FORCE_COLOR: "1" }, false), true);
+  assert.equal(colorEnabled({ FORCE_COLOR: "3" }, false), true);
+  assert.equal(colorEnabled({ FORCE_COLOR: "true" }, false), true);
+  assert.equal(colorEnabled({ FORCE_COLOR: "0" }, true), false);
+  assert.equal(colorEnabled({ FORCE_COLOR: "false" }, true), false);
+  assert.equal(colorEnabled({ FORCE_COLOR: "" }, true), true, "empty FORCE_COLOR is unset");
+  assert.equal(colorEnabled({ NO_COLOR: "1" }, true), false);
+  assert.equal(colorEnabled({ NO_COLOR: "" }, true), true, "empty NO_COLOR is ignored, per no-color.org");
+  assert.equal(colorEnabled({ NO_COLOR: "1", FORCE_COLOR: "1" }, false), true, "FORCE_COLOR wins");
+});

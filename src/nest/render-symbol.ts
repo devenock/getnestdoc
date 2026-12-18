@@ -98,7 +98,7 @@ function renderMembers(members: MemberRecord[] | undefined, options: RenderOptio
     for (const note of noteLines) lines.push(...wrapText(note, Math.max(1, options.width - 8)).map((l) => `        ${l}`));
     previousDocumented = documented;
   }
-  if (hidden > 0) lines.push("", `    (${hidden} protected member${hidden === 1 ? "" : "s"} not shown; --all lists them)`);
+  if (hidden > 0) lines.push("", ...wrapText(`(${hidden} protected member${hidden === 1 ? "" : "s"} not shown; --all lists them)`, Math.max(1, options.width - 4)).map((l) => `    ${l}`));
   return lines;
 }
 
