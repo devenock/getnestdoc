@@ -99,7 +99,19 @@ export function findPackageDir(name: string, startDir: string): FoundPackage | u
 
   for (const globalDir of globalNodeModulesDirs()) {
     const found = tryLoad(name, nameParts, globalDir);
-    if (found) return found;
+    if (found) return { ...found, global: true };
   }
   return undefined;
+}
+
+// The nearest Yarn Plug'n'Play project root above `startDir`, within the same .git boundary as the node_modules walk. A PnP project has no node_modules to read, so a lookup that misses there must say why rather than silently using some other install.
+export function findPnpRoot(startDir: string): string | undefined {
+  let dir = startDir;
+  while (true) {
+    if (existsSync(join(dir, ".pnp.cjs")) || existsSync(join(dir, ".pnp.js"))) return dir;
+    if (existsSync(join(dir, ".git"))) return undefined;
+    const parent = dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
 }

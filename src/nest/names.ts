@@ -6,6 +6,7 @@ import { findPackageDir } from "../core/resolve/find-package.ts";
 import { splitModuleSpecifier } from "../core/resolve/specifier.ts";
 import { loadBundledPackages } from "./bundled-packages.ts";
 import { resolvePackageSymbols, resolvePackageSymbolsOrBundled } from "./symbols.ts";
+import type { PackageSymbols } from "./symbols.ts";
 
 // The shape of the built bare-symbol-name index: symbol name mapped to the package(s) that export it.
 export type NameIndex = {
@@ -19,9 +20,20 @@ export function loadNameIndex(dataDir: string): NameIndex {
   return JSON.parse(raw) as NameIndex;
 }
 
+// Where a resolved symbol came from, when not the project's own node_modules — rendered as a note under the output.
+export type SymbolOrigin = Pick<PackageSymbols, "bundled" | "globalDir" | "pnpRoot">;
+
+function originOf(result: PackageSymbols): SymbolOrigin {
+  return {
+    ...(result.bundled ? { bundled: true as const } : {}),
+    ...(result.globalDir !== undefined ? { globalDir: result.globalDir } : {}),
+    ...(result.pnpRoot !== undefined ? { pnpRoot: result.pnpRoot } : {}),
+  };
+}
+
 export type BareSymbolResolution =
-  | { status: "found"; packageName: string; packageVersion: string; symbol: SymbolRecord; bundled?: true }
-  | { status: "not-installed"; packageName: string; name: string }
+  | { status: "found"; packageName: string; packageVersion: string; symbol: SymbolRecord; origin: SymbolOrigin }
+  | { status: "not-installed"; packageName: string; name: string; pnpRoot?: string }
   | { status: "unusable"; message: string }
   | { status: "missing-from-installed"; packageName: string; packageVersion: string; name: string }
   | { status: "ambiguous"; packageNames: string[] }
@@ -49,7 +61,7 @@ function listInstalledNestPackages(startDir: string): string[] {
 async function scanInstalledPackagesForName(name: string, startDir: string, dataDir: string): Promise<BareSymbolResolution> {
   const candidates = listInstalledNestPackages(startDir);
   const bundled = loadBundledPackages(dataDir).packages;
-  const matches: { packageName: string; packageVersion: string; symbol: SymbolRecord }[] = [];
+  const matches: { packageName: string; packageVersion: string; symbol: SymbolRecord; origin: SymbolOrigin }[] = [];
 
   for (const packageName of candidates) {
     const installedVersion = findPackageDir(packageName, startDir)?.manifest.version;
@@ -58,7 +70,7 @@ async function scanInstalledPackagesForName(name: string, startDir: string, data
     const resolved = await resolvePackageSymbols(packageName, startDir);
     if (resolved.status !== "found") continue;
     const symbol = resolved.result.symbols.find((s) => s.name === name);
-    if (symbol) matches.push({ packageName, packageVersion: resolved.result.packageVersion, symbol });
+    if (symbol) matches.push({ packageName, packageVersion: resolved.result.packageVersion, symbol, origin: originOf(resolved.result) });
   }
 
   if (matches.length === 0) return { status: "not-found" };
@@ -82,7 +94,7 @@ export async function resolveBareSymbol(name: string, dataDir: string, startDir:
   }
 
   const resolved = await resolvePackageSymbolsOrBundled(packageName, startDir, dataDir);
-  if (resolved.status === "not-installed") return { status: "not-installed", packageName, name };
+  if (resolved.status === "not-installed") return { status: "not-installed", packageName, name, ...(resolved.pnpRoot !== undefined ? { pnpRoot: resolved.pnpRoot } : {}) };
   // Installed but unusable is a local problem to report as such, never "isn't installed".
   if (resolved.status === "unusable") return { status: "unusable", message: resolved.message };
   // The name lives in a subpath entry point the installed version doesn't have yet.
@@ -92,5 +104,5 @@ export async function resolveBareSymbol(name: string, dataDir: string, startDir:
   // The index says this package exports the name, but the installed version doesn't (older, or newer and removed).
   if (!symbol) return { status: "missing-from-installed", packageName, packageVersion: resolved.result.packageVersion, name };
 
-  return { status: "found", packageName, packageVersion: resolved.result.packageVersion, symbol, ...(resolved.result.bundled ? { bundled: true } : {}) };
+  return { status: "found", packageName, packageVersion: resolved.result.packageVersion, symbol, origin: originOf(resolved.result) };
 }

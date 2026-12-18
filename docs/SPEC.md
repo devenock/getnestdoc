@@ -298,7 +298,7 @@ A package query may carry a subpath (`@nestjs/common/internal`, shorthand `commo
 | 1 | query not found |
 | 2 | usage error — unknown flag, missing argument |
 | 3 | package found but unusable — ships no types, or its package.json can't be read |
-| 4 | internal error — unexpected, prints a stack trace (also: `typescript` missing or 7.x on a symbol lookup, `nest-doc update` failing) |
+| 4 | internal error — unexpected, prints a stack trace. Known failures (`typescript` missing or 7.x on a symbol lookup, `nest-doc update` failing: offline, timeout, rate limit, unwritable data directory) print one actionable `nest-doc: …` line instead, no stack |
 
 ### Environment
 

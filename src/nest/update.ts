@@ -1,10 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { getDataHome } from "../core/cache/paths.ts";
+import { UserFacingError } from "../core/errors.ts";
 import { loadTypeScript } from "../core/extract/typescript-loader.ts";
 import type { Guide, GuidesFile } from "./guides/types.ts";
 import type { AliasFile } from "./aliases.ts";
+import { loadAliases } from "./aliases.ts";
+import { loadGuides } from "./guides/index.ts";
 import { fetchAndExtractRepo, fetchSourceCommit } from "./update/fetch-docs-repo.ts";
 import { transformMarkdown } from "./update/guides-transform.ts";
 import { buildUrlToSlug } from "./update/aliases-transform.ts";
@@ -29,12 +32,46 @@ export function activeGuideDataDir(packagedDataDir: string, toolVersion: string)
   return existsSync(join(userDir, "guides.json")) && existsSync(join(userDir, "aliases.json")) ? userDir : packagedDataDir;
 }
 
+export type GuideCorpus = { guidesFile: GuidesFile; aliasFile: AliasFile; warning?: string };
+
+// A parseable file can still be the wrong shape — checks every field a lookup reads before trusting a corpus.
+function isUsableCorpus(guidesFile: unknown, aliasFile: unknown): boolean {
+  const g = guidesFile as Partial<GuidesFile> | null;
+  const a = aliasFile as Partial<AliasFile> | null;
+  if (!g || typeof g !== "object" || g.version !== 1 || !g.guides || typeof g.guides !== "object") return false;
+  if (!a || typeof a !== "object" || a.version !== 1 || !a.urlToSlug || typeof a.urlToSlug !== "object") return false;
+  return Object.values(g.guides).every((guide) => guide !== null && typeof guide === "object" && typeof guide.title === "string" && Array.isArray(guide.tokens) && Array.isArray(guide.headings));
+}
+
+// Loads the active guide corpus. An updated corpus that can't be read or has the wrong shape (a truncated write, a hand edit, a newer format) falls back to the release's own with a warning, rather than breaking every lookup until the user finds and deletes it.
+export function loadGuideCorpus(packagedDataDir: string, toolVersion: string): GuideCorpus {
+  const dir = activeGuideDataDir(packagedDataDir, toolVersion);
+  if (dir !== packagedDataDir) {
+    try {
+      const guidesFile = loadGuides(dir);
+      const aliasFile = loadAliases(dir);
+      if (isUsableCorpus(guidesFile, aliasFile)) return { guidesFile, aliasFile };
+    } catch {
+      // fall through to the release corpus
+    }
+    return {
+      guidesFile: loadGuides(packagedDataDir),
+      aliasFile: loadAliases(packagedDataDir),
+      warning: `getnestdoc: the updated guide corpus in ${dir} is unreadable; using the bundled guides. Run \`nest-doc update\` to refresh it.`,
+    };
+  }
+  return { guidesFile: loadGuides(packagedDataDir), aliasFile: loadAliases(packagedDataDir) };
+}
+
+// Symlinks in the downloaded archive are skipped, never followed: one could point at a file outside the extraction directory, or at a parent directory and recurse forever.
 function walkMarkdownFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
-    if (statSync(path).isDirectory()) out.push(...walkMarkdownFiles(path));
-    else if (entry.endsWith(".md")) out.push(path);
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink()) continue;
+    if (stat.isDirectory()) out.push(...walkMarkdownFiles(path));
+    else if (stat.isFile() && entry.endsWith(".md")) out.push(path);
   }
   return out.sort();
 }
@@ -47,21 +84,24 @@ function writeAtomic(path: string, contents: string): void {
 }
 
 // `nest-doc update` is the only networked command, reusing the same fetch/transform pipeline the build scripts run at release time; `ts`/`marked` load through their lazy loaders so other commands never pay to load them. Writes into userGuideDataDir(toolVersion), then removes corpora left by other tool versions.
-export async function runUpdate(toolVersion: string): Promise<UpdateResult> {
+export async function runUpdate(toolVersion: string, onProgress: (message: string) => void = () => {}): Promise<UpdateResult> {
   const dataDir = userGuideDataDir(toolVersion);
   const [ts, marked] = await Promise.all([loadTypeScript(), loadMarked()]);
   const tmpDir = mkdtempSync(join(tmpdir(), "getnestdoc-update-"));
 
   try {
+    onProgress("Looking up the latest docs.nestjs.com commit...");
     const sourceCommit = await fetchSourceCommit();
-    const repoRoot = await fetchAndExtractRepo(tmpDir);
+    onProgress(`Downloading docs at ${sourceCommit.slice(0, 7)}...`);
+    const repoRoot = await fetchAndExtractRepo(tmpDir, sourceCommit);
 
     const contentDir = join(repoRoot, "content");
     const files = walkMarkdownFiles(contentDir);
     if (files.length === 0) {
-      throw new Error(`No markdown files found under ${contentDir} — upstream repo layout may have changed. Not overwriting existing data.`);
+      throw new UserFacingError("the downloaded docs contain no guides; upstream may have restructured. Your existing guides are unchanged.");
     }
 
+    onProgress(`Processing ${files.length} guides...`);
     const guides: Record<string, Guide> = {};
     for (const filePath of files) {
       const file = relative(contentDir, filePath);
@@ -84,9 +124,14 @@ export async function runUpdate(toolVersion: string): Promise<UpdateResult> {
     const guidesFile: GuidesFile = { version: 1, generatedAt, sourceCommit, guides };
     const aliasFile: AliasFile = { version: 1, generatedAt, sourceCommit, urlToSlug };
 
-    mkdirSync(dataDir, { recursive: true });
-    writeAtomic(join(dataDir, "guides.json"), JSON.stringify(guidesFile));
-    writeAtomic(join(dataDir, "aliases.json"), JSON.stringify(aliasFile));
+    try {
+      mkdirSync(dataDir, { recursive: true });
+      writeAtomic(join(dataDir, "guides.json"), JSON.stringify(guidesFile));
+      writeAtomic(join(dataDir, "aliases.json"), JSON.stringify(aliasFile));
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new UserFacingError(`could not write the updated guides to ${dataDir} (${detail}). Check that the directory is writable, or point $XDG_DATA_HOME somewhere that is.`, { cause: err });
+    }
 
     for (const entry of readdirSync(getDataHome())) {
       if (entry !== toolVersion) rmSync(join(getDataHome(), entry), { recursive: true, force: true });

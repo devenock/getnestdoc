@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inspect } from "node:util";
 import { CommanderError } from "commander";
+import { UserFacingError } from "./core/errors.ts";
+import { writeError } from "./core/pager.ts";
 import { createProgram } from "./cli/doc.command.ts";
 
 // Both dist/nest-doc.mjs (bundled) and src/main.ts (dev) sit one directory below the package root.
@@ -33,8 +36,13 @@ try {
     } else {
       process.exitCode = err.exitCode;
     }
+  } else if (err instanceof UserFacingError) {
+    // A known, explained failure (typescript unavailable, `update` offline): one actionable line, no stack.
+    writeError(`nest-doc: ${err.message}`);
+    process.exitCode = 4;
   } else {
-    console.error(err);
+    // Anything else is a bug: keep the stack, so a report carries enough to fix it.
+    writeError(inspect(err));
     process.exitCode = 4;
   }
 }
