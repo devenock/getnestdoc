@@ -3,7 +3,7 @@ import pkg from "../../package.json" with { type: "json" };
 import { resolveRenderOptions } from "../core/render/ansi.ts";
 import { renderTokens } from "../core/render/markdown.ts";
 import { suggest } from "../core/fuzzy.ts";
-import { writeOutput } from "../core/pager.ts";
+import { writeError, writeLine, writeOutput } from "../core/pager.ts";
 import { loadAliases } from "../nest/aliases.ts";
 import { findGuideSection, loadGuides } from "../nest/guides/index.ts";
 import { resolvePackageSymbolsOrBundled } from "../nest/symbols.ts";
@@ -56,7 +56,7 @@ async function writeIndexResult(result: IndexResult): Promise<void> {
   if ("notInstalled" in result) await writeOutput(notInstalledMessage(result.installName));
   else if ("miss" in result) writeMiss(result.miss.headline, result.miss.suggestions);
   else if ("error" in result) {
-    process.stderr.write(`${result.error}\n`);
+    writeError(`${result.error}\n`);
     process.exitCode = result.exitCode;
   } else await writeOutput(result.output);
 }
@@ -79,10 +79,10 @@ function bundledNote(packageName: string, packageVersion: string): string {
 
 // Writes a miss to stderr, so piped stdout stays empty, and exits 1.
 function writeMiss(headline: string, suggestions: string[]): void {
-  process.stderr.write(`${headline}\n`);
+  writeError(`${headline}\n`);
   if (suggestions.length > 0) {
-    process.stderr.write("\nDid you mean?\n");
-    for (const s of suggestions) process.stderr.write(`  nest-doc ${s}\n`);
+    writeError("\nDid you mean?\n");
+    for (const s of suggestions) writeError(`  nest-doc ${s}\n`);
   }
   process.exitCode = 1;
 }
@@ -117,7 +117,7 @@ async function renderBareSymbolQuery(
 }
 
 async function writeBareResult(result: { output: string; exitCode: 0 | 1 } | { error: string; exitCode: 1 | 3 }): Promise<void> {
-  if ("error" in result) process.stderr.write(`${result.error}\n`);
+  if ("error" in result) writeError(`${result.error}\n`);
   else await writeOutput(result.output);
   process.exitCode = result.exitCode;
 }
@@ -145,7 +145,7 @@ export function createProgram(dataDir: string): Command {
       }
 
       if (!query) {
-        process.stderr.write("error: missing required argument 'query'\n");
+        writeError("error: missing required argument 'query'\n");
         process.exitCode = 2;
         return;
       }
@@ -160,7 +160,7 @@ export function createProgram(dataDir: string): Command {
         const lookup = findGuideSection(query, guidesFile, aliasFile);
         if (lookup) {
           if (lookup.missingAnchor !== undefined) {
-            process.stderr.write(`No section "#${lookup.missingAnchor}" in ${lookup.guide.slug}; showing the whole guide.\n`);
+            writeError(`No section "#${lookup.missingAnchor}" in ${lookup.guide.slug}; showing the whole guide.\n`);
           }
           const guideRenderOptions = { ...renderOptions, js: opts.js === true };
           await writeOutput(renderTokens(lookup.tokens, guideRenderOptions));
@@ -175,7 +175,7 @@ export function createProgram(dataDir: string): Command {
           const resolved = await resolvePackageSymbolsOrBundled(split.packageQuery, cwd, dataDir);
 
           if (resolved.status === "unusable") {
-            process.stderr.write(`${resolved.message}\n`);
+            writeError(`${resolved.message}\n`);
             process.exitCode = 3;
             return;
           }
@@ -213,10 +213,10 @@ export function createProgram(dataDir: string): Command {
 
           if (classified.kind === "invalid") {
             const suggestions = suggest(query.slice(1), Object.keys(loadNameIndex(dataDir).names));
-            process.stderr.write(`"${query}" is not a valid package (needs a "/") or decorator (needs a capitalised name).\n`);
+            writeError(`"${query}" is not a valid package (needs a "/") or decorator (needs a capitalised name).\n`);
             if (suggestions.length > 0) {
-              process.stderr.write("\nDid you mean?\n");
-              for (const s of suggestions) process.stderr.write(`  nest-doc @${s}\n`);
+              writeError("\nDid you mean?\n");
+              for (const s of suggestions) writeError(`  nest-doc @${s}\n`);
             }
             process.exitCode = 2;
             return;
@@ -260,9 +260,9 @@ export function createProgram(dataDir: string): Command {
     .command("update")
     .description("refresh the guide corpus from docs.nestjs.com (the only networked command)")
     .action(async () => {
-      process.stdout.write("Fetching latest guides from docs.nestjs.com...\n");
+      writeLine("Fetching latest guides from docs.nestjs.com...");
       const result = await runUpdate(pkg.version);
-      process.stdout.write(`Updated: ${result.guideCount} guides, ${result.aliasCount} aliases (commit ${result.sourceCommit.slice(0, 7)}), stored in ${result.dataDir}.\n`);
+      writeLine(`Updated: ${result.guideCount} guides, ${result.aliasCount} aliases (commit ${result.sourceCommit.slice(0, 7)}), stored in ${result.dataDir}.`);
     });
 
   return program;

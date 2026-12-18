@@ -362,6 +362,14 @@ All three follow the same principle: this tool reads two kinds of input the CLI'
 - Three dedicated regression tests, each built by reproducing the real exploit against the built binary first and only then turning it into a unit test — `test/cache.test.ts` (path traversal in both directions, write and delete) and `test/extract.test.ts` (barrel escape, escape-sequence stripping, including the stale-cache case).
 - Guide content is not run through the same escape-sequence stripping — it's vendored from one fixed, trusted repository at build time (ADR-0004), not arbitrary user-installed packages, a materially different trust level. Worth revisiting only if that trust model ever changes.
 
+*Update 2026-12-18:* a maintenance audit found the same injection reaching the terminal through three paths the record-level sanitizer never saw, each reproduced against the built binary first:
+
+1. **`exports` map keys** (the serious one) — printed verbatim under `ENTRY POINTS` and in the "Did you mean?" list for a missing subpath. The registry validates neither keys nor their bytes, so any published package could emit OSC 52. `listEntryPoints` now drops any key carrying a control byte (rejected, not rewritten, since a key is also a lookup path).
+2. **`version`** — printed in every header and several messages. Lower reach (the registry enforces semver on publish; `file:`, git, and workspace packages don't), now stripped when the manifest is read. Path-like fields (`main`, `types`, `typings`, `name`) carrying control bytes are treated as absent.
+3. **C1 controls and bidi overrides** — the character set covered C0 and DEL only. Some terminals honour U+009B/U+009D as CSI/OSC in UTF-8, and U+202A–U+202E/U+2066–U+2069 can make displayed text read differently from what it is. Both are now in the set.
+
+Boundary sanitization stays the primary defence, but it has now missed fields twice, so there's a backstop: every write to stdout or stderr goes through `terminalSafe`, which keeps the tool's own SGR colour sequences and strips every other escape, control byte, and bidi control. It's one regex over the final text, unmeasurable against the benchmark. The barrel walk also became iterative — a crafted 20,000-file re-export chain overflowed the call stack (exit 4); it now extracts. Regression tests: `test/security.test.ts`.
+
 ## ADR-0010: Bundle reference docs for the official `@nestjs/*` scope
 
 **Status:** Accepted · **Date:** 2026-09-08

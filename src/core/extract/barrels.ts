@@ -159,9 +159,14 @@ export async function extractPackage(entryFile: string, packageRoot: string): Pr
     return remaining.size > 0 ? remaining : undefined;
   }
 
-  function visit(filePath: string, rawRequest: ExportRequest, scope: Scope): void {
+  type Visit = { filePath: string; request: ExportRequest; scope: Scope };
+
+  // Depth-first over an explicit stack rather than recursion, so a crafted thousands-deep re-export chain can't overflow the call stack. Children are pushed in reverse, so they're visited in source order and each subtree finishes before its next sibling — the same order, and so the same first-wins records, as the recursive walk.
+  const stack: Visit[] = [{ filePath: entryFile, request: "all", scope: { root: packageRoot } }];
+  while (stack.length > 0) {
+    const { filePath, request: rawRequest, scope } = stack.pop()!;
     const request = pending(filePath, rawRequest);
-    if (!request) return;
+    if (!request) continue;
 
     const { sourceFile, exports } = load(filePath);
 
@@ -177,13 +182,14 @@ export async function extractPackage(entryFile: string, packageRoot: string): Pr
     }
 
     const fileDir = dirname(filePath);
+    const children: Visit[] = [];
     for (const forward of exports.forwards) {
       const target = resolveModuleSpecifier(fileDir, forward.specifier, scope);
       if (!target) continue;
 
       if (forward.kind === "wildcard") {
         const starRequest = request === "all" || request === "star" ? "star" : new Map([...request].filter(([name]) => name !== "default"));
-        if (starRequest === "star" || starRequest.size > 0) visit(target.file, starRequest, target.scope);
+        if (starRequest === "star" || starRequest.size > 0) children.push({ filePath: target.file, request: starRequest, scope: target.scope });
         continue;
       }
 
@@ -192,10 +198,10 @@ export async function extractPackage(entryFile: string, packageRoot: string): Pr
         const finals = finalsFor(exportedName);
         if (finals.length > 0) subRequest.set(sourceName, [...(subRequest.get(sourceName) ?? []), ...finals]);
       }
-      if (subRequest.size > 0) visit(target.file, subRequest, target.scope);
+      if (subRequest.size > 0) children.push({ filePath: target.file, request: subRequest, scope: target.scope });
     }
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]!);
   }
 
-  visit(entryFile, "all", { root: packageRoot });
   return [...records.values()];
 }
