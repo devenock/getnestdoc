@@ -75,3 +75,19 @@ jobs:
       - run: npm ci
       - run: npm audit --omit=dev
       - run: npm run smoke:pack
+
+  # The single status branch protection requires (named `ci`, as the one job was before the split). Green only when
+  # every gating job above is; the provisional Windows job is deliberately not in `needs`.
+  ci:
+    if: always()
+    needs: [test, bench, package]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every gating job passed
+        env:
+          TEST: ${{ needs.test.result }}
+          BENCH: ${{ needs.bench.result }}
+          PACKAGE: ${{ needs.package.result }}
+        run: |
+          echo "test=$TEST bench=$BENCH package=$PACKAGE"
+          [ "$TEST" = success ] && [ "$BENCH" = success ] && [ "$PACKAGE" = success ]
