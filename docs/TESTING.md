@@ -95,7 +95,7 @@ Thresholds live in the `--budget` argument at each call site in CI (the `bench` 
 
 | Job | What |
 |---|---|
-| `test` | lint, typecheck, build, `npm test` — Node 22.x / 24.x / 26.x on Ubuntu and macOS |
+| `test` | lint, typecheck, build, `npm test` — Node 22.x / 24.x / 26.x on Ubuntu, 24.x on macOS (one job: macOS runners are capacity-constrained) |
 | `windows` | build and `npm test` on Node 22.x / 24.x — provisional (`continue-on-error`) until it has a green history |
 | `bench` | the four budgets above, Node 22.22.2 on Ubuntu |
 | `package` | `npm audit --omit=dev`, then `npm run smoke:pack` |

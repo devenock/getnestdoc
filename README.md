@@ -107,7 +107,7 @@ What the test suite and release checks actually exercise. Anything not listed ma
 | | Versions |
 |---|---|
 | NestJS | 10.4.22, 11.2.14, 12.7.3. For each major, `npm run verify:scope` installs every official `@nestjs/*` package built for it and checks every export against the TypeScript checker, plus a real lookup for each. |
-| Node | 22, 24, 26 on Linux and macOS (CI matrix). `engines` says `>=22.6`. |
+| Node | 22, 24, 26 on Linux, and 24 on macOS (CI matrix). `engines` says `>=22.6`. |
 | Package managers | npm and pnpm (`node_modules` layouts), local or global installs. |
 | Windows | Runs, and the pager falls back to plain output. The CI job is provisional and doesn't gate releases yet. |
 | Yarn Plug'n'Play | **Not supported.** There's no `node_modules` to read. `nest-doc` detects `.pnp.cjs` and says so instead of reading some other install. Use `nodeLinker: node-modules`, or rely on the bundled docs for official packages. |

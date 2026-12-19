@@ -9,14 +9,20 @@ permissions:
   contents: read
 
 jobs:
-  # The supported range, on the platforms users run. Node 22.18 is the floor for development: native type stripping is unflagged from there (the shipped bundle itself runs on older Node).
+  # The supported range on Ubuntu, plus macOS on the current LTS. Node 22.18 is the floor for development: native type
+  # stripping is unflagged from there (the shipped bundle itself runs on older Node). macOS runs one version, not three:
+  # its runners are capacity-constrained, and a job that never gets a machine is cancelled after 15 minutes, failing
+  # `ci` with no test having run (main, run #41). Node-version differences are covered on Ubuntu.
   test:
     name: test (node ${{ matrix.node }}, ${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
         node: ["22.x", "24.x", "26.x"]
+        include:
+          - os: macos-latest
+            node: "24.x"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
