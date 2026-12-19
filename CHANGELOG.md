@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0](https://github.com/devenock/getnestdoc/compare/v0.5.0...v0.6.0) (2026-12-19)
+
+
+### Features
+
+* **data:** refresh guides and bundled docs through the docs-site restructure ([f1337df](https://github.com/devenock/getnestdoc/commit/f1337dfd4f0ae265f1f63287462d41a64a8ede1b))
+* show class and interface members, with their docs, one per line ([bac5961](https://github.com/devenock/getnestdoc/commit/bac596144e1b84c18e4c44f5e2203bd1f54bfbcf))
+
+
+### Bug Fixes
+
+* **cli:** suggest the real package for typos, follow colour conventions, clearer help ([83da500](https://github.com/devenock/getnestdoc/commit/83da5009d4f321cfd3f49613b24d1a319b8ef1de))
+* **cli:** treat a dotted official package name as a package, not a typo ([2b15146](https://github.com/devenock/getnestdoc/commit/2b15146e5bd3de97c6c6d431cf1de03da2d2f4f4))
+* degrade gracefully on Windows, bad corpora, offline updates, and Yarn PnP ([dee1440](https://github.com/devenock/getnestdoc/commit/dee144081160d0e96871f3fadde11435f1dd0852))
+* **security:** keep package.json fields and C1/bidi controls off the terminal ([002d280](https://github.com/devenock/getnestdoc/commit/002d28029e3ed261631c8f690c78e44d656c0726))
+* **windows:** /-separated guide slugs and symbol paths; LF checkouts ([f460ea7](https://github.com/devenock/getnestdoc/commit/f460ea7a1c29cea45c184793ea4fc9b93f881eab))
+
+
+### Performance Improvements
+
+* decide guide-vs-symbol from a slug index, parse guides.json only to show a guide ([f1cf7a8](https://github.com/devenock/getnestdoc/commit/f1cf7a88c27f985721c72150f2e56b82a7523961))
+
 ## [0.5.0](https://github.com/devenock/getnestdoc/compare/v0.4.0...v0.5.0) (2026-11-01)
 
 
